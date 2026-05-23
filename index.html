@@ -1,0 +1,4067 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Latent Shader</title>
+  <style>
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #020305;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      outline: none;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    #error {
+      position: fixed;
+      inset: 0;
+      display: none;
+      place-items: center;
+      padding: 24px;
+      color: #f5f7fb;
+      background: #08090d;
+      font: 14px/1.5 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+      white-space: pre-wrap;
+    }
+
+    .control-panel {
+      position: fixed;
+      top: 14px;
+      bottom: 14px;
+      width: min(220px, calc(50vw - 24px));
+      overflow-y: auto;
+      padding: 10px;
+      color: #dfe7ee;
+      background: rgba(4, 7, 10, 0.36);
+      border: 1px solid rgba(190, 210, 220, 0.14);
+      font: 11px/1.3 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      backdrop-filter: blur(14px);
+      z-index: 2;
+      scrollbar-color: rgba(184, 214, 207, 0.50) rgba(255, 255, 255, 0.04);
+      scrollbar-width: thin;
+    }
+
+    .control-panel::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+
+    .control-panel::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .control-panel::-webkit-scrollbar-thumb {
+      background: rgba(184, 214, 207, 0.50);
+      border: 2px solid rgba(4, 7, 10, 0.26);
+      border-radius: 0;
+    }
+
+    .control-panel::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    .control-panel.hidden {
+      display: none;
+    }
+
+    #controlsLeft {
+      left: 14px;
+    }
+
+    #controlsRight {
+      right: 14px;
+    }
+
+    #controlsElements {
+      left: auto;
+      right: calc(24px + min(220px, calc(50vw - 24px)));
+      top: auto;
+      bottom: 14px;
+      transform: none;
+      width: min(187px, calc(50vw - 56px));
+      max-height: calc(100vh - 28px);
+      min-width: 150px;
+    }
+
+    .control-panel h2 {
+      margin: 0 0 12px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0;
+      color: #f8fbff;
+    }
+
+    .control {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 5px 10px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .control label {
+      min-width: 0;
+      color: #cbd6df;
+    }
+
+    .control output {
+      min-width: 44px;
+      color: #f3f7fb;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .control input[type="range"] {
+      appearance: none;
+      -webkit-appearance: none;
+      grid-column: 1 / -1;
+      width: 100%;
+      height: 14px;
+      background: transparent;
+      accent-color: #b8d6cf;
+    }
+
+    .control input[type="range"]::-webkit-slider-runnable-track {
+      height: 5px;
+      background: rgba(205, 228, 220, 0.32);
+      border: 1px solid rgba(178, 245, 216, 0.22);
+      border-radius: 0;
+    }
+
+    .control input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 12px;
+      margin-top: -5px;
+      background: rgba(184, 214, 207, 0.86);
+      border: 1px solid rgba(222, 248, 239, 0.58);
+      border-radius: 0;
+    }
+
+    .control input[type="range"]::-moz-range-track {
+      height: 5px;
+      background: rgba(205, 228, 220, 0.32);
+      border: 1px solid rgba(178, 245, 216, 0.22);
+      border-radius: 0;
+    }
+
+    .control input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 12px;
+      background: rgba(184, 214, 207, 0.86);
+      border: 1px solid rgba(222, 248, 239, 0.58);
+      border-radius: 0;
+    }
+
+    .check-control {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 0 0 10px;
+      color: #cbd6df;
+    }
+
+    .check-control input {
+      width: 16px;
+      height: 16px;
+      accent-color: #b8d6cf;
+      flex: 0 0 auto;
+    }
+
+    .element-list {
+      display: grid;
+      gap: 6px;
+    }
+
+    .element-row {
+      display: grid;
+      grid-template-columns: 16px 1fr;
+      align-items: center;
+      gap: 8px;
+      padding: 6px;
+      color: #aebbc5;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .element-row input {
+      width: 16px;
+      height: 16px;
+      accent-color: #b8d6cf;
+    }
+
+    .element-row strong {
+      color: #d8e4ec;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .element-row em {
+      grid-column: 2;
+      color: rgba(210, 230, 222, 0.58);
+      font-size: 10px;
+      font-style: normal;
+    }
+
+    .element-row.is-active {
+      background: rgba(130, 230, 190, 0.18);
+      border-color: rgba(178, 245, 216, 0.38);
+    }
+
+    .element-row.is-disabled {
+      opacity: 0.55;
+    }
+
+    .texture-readouts {
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(190, 210, 220, 0.16);
+    }
+
+    .texture-readouts h3 {
+      margin: 0 0 7px;
+      color: #f4f8fb;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .texture-row {
+      display: grid;
+      grid-template-columns: 58px 1fr;
+      gap: 7px;
+      margin: 0 0 6px;
+      color: #cbd6df;
+      font-size: 10px;
+    }
+
+    .texture-row span:last-child {
+      overflow: hidden;
+      color: #a8b5bf;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .swatch {
+      display: grid;
+      gap: 4px;
+    }
+
+    .swatch span {
+      color: #aebbc5;
+      font-size: 11px;
+    }
+
+    .swatch input {
+      width: 100%;
+      height: 24px;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: transparent;
+    }
+
+    #helpText {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 3;
+      pointer-events: none;
+      color: rgba(235, 242, 246, 0.22);
+      font: 24px/1.2 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      letter-spacing: 0;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    #textureWarning {
+      position: fixed;
+      top: 46px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 4;
+      display: none;
+      max-width: min(760px, calc(100vw - 36px));
+      padding: 7px 10px;
+      color: rgba(250, 248, 230, 0.88);
+      background: rgba(42, 22, 12, 0.68);
+      border: 1px solid rgba(255, 214, 130, 0.42);
+      font: 13px/1.35 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      text-align: center;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="shader" tabindex="0"></canvas>
+  <div id="helpText">Spacebar to randomize. H to toggle panels. WASD to navigate. Mouse to look.</div>
+  <div id="textureWarning"></div>
+  <section id="controlsLeft" class="control-panel"></section>
+  <section id="controlsElements" class="control-panel"></section>
+  <section id="controlsRight" class="control-panel"></section>
+  <pre id="error"></pre>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("shader");
+      const errorPanel = document.getElementById("error");
+      const textureWarning = document.getElementById("textureWarning");
+      const controlsLeft = document.getElementById("controlsLeft");
+      const controlsElements = document.getElementById("controlsElements");
+      const controlsRight = document.getElementById("controlsRight");
+      const query = new URLSearchParams(window.location.search);
+      const clientFeatureMode = query.has("client");
+      const recoveryMode = query.has("safe") || query.has("recovery");
+      const contextOptions = {
+        antialias: false,
+        alpha: false,
+        depth: false,
+        stencil: false,
+        preserveDrawingBuffer: false,
+        powerPreference: "high-performance",
+        failIfMajorPerformanceCaveat: false
+      };
+      const gl = canvas.getContext("webgl2", contextOptions);
+
+      if (!gl) {
+        fail("WebGL 2 is not available right now. Close other shader tabs or restart the in-app browser/GPU context, then reopen http://127.0.0.1:5501/index.html.");
+        return;
+      }
+
+      const loseContext = gl.getExtension("WEBGL_lose_context");
+      window.addEventListener("pagehide", () => {
+        try {
+          if (loseContext) loseContext.loseContext();
+        } catch (error) {
+          // Best-effort GPU context cleanup for repeated shader reloads.
+        }
+      }, { once: true });
+
+      canvas.addEventListener("webglcontextlost", (event) => {
+        event.preventDefault();
+        const recoveryCount = Number(sessionStorage.getItem("latentRecoveryReloads") || "0");
+        if (!recoveryMode && recoveryCount < 1) {
+          sessionStorage.setItem("latentRecoveryReloads", String(recoveryCount + 1));
+          fail("WebGL context was lost. Switching to recovery mode...");
+          setTimeout(() => {
+            const next = new URL(window.location.href);
+            next.searchParams.set("safe", "1");
+            window.location.replace(next.toString());
+          }, 250);
+          return;
+        }
+        fail("WebGL context was lost. Recovery mode is already active; close other shader tabs or restart the in-app browser/GPU context.");
+      });
+
+      const floatRT = gl.getExtension("EXT_color_buffer_float");
+      if (!floatRT) {
+        fail("EXT_color_buffer_float is required for this shader.");
+        return;
+      }
+
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.CULL_FACE);
+
+      const vertexSource = `#version 300 es
+precision highp float;
+
+const vec2 vertices[3] = vec2[3](
+  vec2(-1.0, -1.0),
+  vec2( 3.0, -1.0),
+  vec2(-1.0,  3.0)
+);
+
+void main() {
+  gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
+}
+`;
+
+      const bufferASource = String.raw`
+//----------------------------
+// CAMERA FROM @morimea:https://www.shadertoy.com/view/sltyR2
+// Modified, use above template
+//----------------------------
+
+
+// only camera control
+// License - CC0 or use as you wish
+
+#define keyboard_texture iChannel3
+#define self_texture iChannel0
+
+const vec3 start_pos = vec3(0,-1.3,22.); //vec3(12.0, 9.0, -11.0);
+#define start_mouse vec2(uInitialCameraYaw, uInitialCameraPitch)
+
+#define iTimeDelta min(iTimeDelta,1./10.)
+
+void store(ivec2 P, ivec2 ipx, vec4 V, inout vec4 fc){ if(ipx==P) fc = V;}
+
+vec4 load(ivec2 P, sampler2D self){return texelFetch(self, ivec2(P), 0);}
+float key(int K, sampler2D kb){return step(0.5, texelFetch(kb, ivec2(K, 0), 0).x);}
+
+const ivec2 MEMORY_BOUNDARY = ivec2(4, 3);
+
+const ivec2 RES_LAST = ivec2(0, 0);
+const ivec2 INIT = ivec2(0, 1);
+const ivec2 TARGET = ivec2(0, 2);
+
+const ivec2 POSITION = ivec2(1, 0);
+const ivec2 POSITION_last = ivec2(1, 1);
+
+const ivec2 VMOUSE = ivec2(2, 0);
+const ivec2 VMOUSE_last = ivec2(2, 1);
+
+const ivec2 INPUT = ivec2(3, 0);
+const ivec2 PMOUSE = ivec2(3, 1);
+
+
+const int Key_Backspace = 8, Key_Tab = 9, Key_Enter = 13, Key_Shift = 16, Key_Ctrl = 17,
+Key_Alt = 18, Key_Pause = 19, Key_Caps = 20, Key_Escape = 27, Key_Space = 32,
+Key_PageUp = 33, Key_PageDown = 34, Key_End = 35,Key_Home = 36, Key_LeftArrow = 37,
+Key_UpArrow = 38, Key_RightArrow = 39, Key_DownArrow = 40, Key_Insert = 45,
+Key_Delete = 46, Key_0 = 48, Key_1 = 49, Key_2 = 50, Key_3 = 51, Key_4 = 52,
+Key_5 = 53, Key_6 = 54, Key_7 = 55, Key_8 = 56, Key_9 = 57, Key_A = 65, Key_B = 66,
+Key_C = 67, Key_D = 68, Key_E = 69, Key_F = 70, Key_G = 71, Key_H = 72,Key_I = 73,
+Key_J = 74, Key_K = 75, Key_L = 76, Key_M = 77, Key_N = 78, Key_O = 79, Key_P = 80,
+Key_Q = 81, Key_R = 82, Key_S = 83, Key_T = 84, Key_U = 85,Key_V = 86, Key_W = 87,
+Key_X = 88, Key_Y = 89, Key_Z = 90, Key_LeftWindow = 91, Key_RightWindows = 92,
+Key_Select = 93, Key_Numpad0 = 96, Key_Numpad1 = 97, Key_Numpad2 = 98, Key_Numpad3 = 99,
+Key_Numpad4 = 100, Key_Numpad5 = 101, Key_Numpad6 = 102, Key_Numpad7 = 103,
+Key_Numpad8 = 104, Key_Numpad9 = 105, Key_NumpadMultiply = 106, Key_NumpadAdd = 107,
+Key_NumpadSubtract = 109, Key_NumpadPeriod = 110, Key_NumpadDivide = 111, Key_F1 = 112,
+Key_F2 = 113, Key_F3 = 114, Key_F4 = 115, Key_F5 = 116, Key_F6 = 117, Key_F7 = 118,
+Key_F8 = 119, Key_F9 = 120, Key_F10 = 121, Key_F11 = 122, Key_F12 = 123,
+Key_NumLock = 144, Key_ScrollLock = 145,Key_SemiColon = 186, Key_Equal = 187,
+Key_Comma = 188, Key_Dash = 189, Key_Period = 190, Key_ForwardSlash = 191,
+Key_GraveAccent = 192, Key_OpenBracket = 219, Key_BackSlash = 220,
+Key_CloseBraket = 221, Key_SingleQuote = 222;
+
+
+
+vec2 KeyboardInput(sampler2D kb) {
+    ivec4 inputs1 = ivec4(Key_UpArrow, Key_DownArrow, Key_RightArrow, Key_LeftArrow); //ARROWS
+    ivec4 inputs2 = ivec4(Key_W, Key_S, Key_D, Key_A);//WASD
+    //ivec4 inputs2 = ivec4(Key_E, Key_D, Key_F, Key_S);//ESDF
+
+    vec2 i = vec2(max(key(inputs1.z,kb),key(inputs2.z,kb))   - max(key(inputs1.w,kb),key(inputs2.w,kb)),
+                  max(key(inputs1.x,kb),key(inputs2.x,kb)) - max(key(inputs1.y,kb),key(inputs2.y,kb)));
+
+    float n = abs(abs(i.x) - abs(i.y));
+    return i * (n + (1.0 - n)*0.707106) * 8.0;
+}
+
+vec3 CameraDirInput(vec2 vm, sampler2D kb) {
+    vec2 m = vm;
+    m.x = -m.x;
+    m *= 3.;
+
+    mat3 rotX = mat3(1.0, 0.0, 0.0, 0.0, cos(m.y), sin(m.y), 0.0, -sin(m.y), cos(m.y));
+    mat3 rotY = mat3(cos(m.x), 0.0, -sin(m.x), 0.0, 1.0, 0.0, sin(m.x), 0.0, cos(m.x));
+
+    return (rotY * rotX) * vec3(KeyboardInput(kb), 0.0).xzy;
+}
+
+
+void Collision_floor(vec3 prev, inout vec3 p) {
+    p.y = -1.3;
+}
+
+void mainImage( out vec4 fragColor, in vec2 fragCoord )
+{
+    ivec2 ipx = ivec2(fragCoord);
+    fragColor=vec4(0.);
+    if (any(greaterThan(ipx, MEMORY_BOUNDARY))) return;
+
+    fragColor = load(ipx, self_texture);
+
+    vec3 position_l = load(POSITION, self_texture).xyz;
+    vec2 vm_l = load(VMOUSE, self_texture).xy;
+    bool is_init = load(INIT, self_texture).x>1.;
+
+    if (iFrame == 0 || !is_init || uCameraReset > 0.5) {
+        vm_l=start_mouse;
+        position_l=start_pos;
+        store(POSITION, ipx, vec4(start_pos, 0.), fragColor);
+        store(POSITION_last, ipx, vec4(position_l, 0.), fragColor);
+        store(TARGET, ipx, vec4(start_pos, 0.), fragColor);
+        store(VMOUSE, ipx, vec4(start_mouse,0.,0.), fragColor);
+        store(VMOUSE_last, ipx, vec4(vm_l,0.,0.), fragColor);
+        store(PMOUSE, ipx, vec4(start_mouse,0.,0.), fragColor);
+        store(INIT, ipx, vec4(2.,0.,0.,0.), fragColor);
+        store(INPUT, ipx, vec4(2.,0.,0.,0.), fragColor);
+        store(RES_LAST, ipx, vec4(iResolution.xy,0.,0.), fragColor);
+        return;
+    }
+
+    vec3 target      = load(TARGET, self_texture).xyz;
+    vec3 position    = load(POSITION, self_texture).xyz;
+    vec2 pm          = load(PMOUSE, self_texture).xy;
+    vec3 vm          = load(VMOUSE, self_texture).xyz;
+    vec2 res_l       = load(RES_LAST, self_texture).xy;
+
+    vec3 lp = position;
+    vec3 move = CameraDirInput(vm.xy, keyboard_texture) * iTimeDelta * 5.0 * uMoveSpeed;
+    bool moving = length(move) > 0.0001;
+    if (moving) {
+        vec3 ptarget = target;
+        target += move;
+        Collision_floor(ptarget, target);
+        position += (target - position) * iTimeDelta * 5.0;
+    } else {
+        target = position;
+    }
+
+    bool input_registered = false;
+    input_registered = ivec2(res_l)!=ivec2(iResolution.xy);
+    if(length(abs(position)-abs(lp))>0.0001)input_registered=true;
+
+    store(TARGET, ipx, vec4(target, 0.0), fragColor);
+    store(POSITION, ipx, vec4(position, 0.0), fragColor);
+
+    if (iMouse.z>0.0) {
+        input_registered=true;
+        store(VMOUSE, ipx, vec4(pm + (abs(iMouse.zw) - iMouse.xy)/iResolution.y, 1.0, 0.0), fragColor);
+    }
+    else if (vm.z != 0.0) {
+        store(PMOUSE, ipx, vec4(vm.xy, 0.0, 0.0), fragColor);
+    }
+    store(POSITION_last, ipx, vec4(position_l, 0.), fragColor);
+    store(VMOUSE_last, ipx, vec4(vm_l,0.,0.), fragColor);
+
+    store(INPUT, ipx, vec4(input_registered?2.:0.,0.,0.,0.), fragColor);
+
+    store(RES_LAST, ipx, vec4(iResolution.xy,0.,0.), fragColor);
+}
+`;
+
+      const bufferBSource = String.raw`
+//----------------------------
+// CAMERA FROM @morimea:https://www.shadertoy.com/view/sltyR2
+// See BufA and below mainImage
+//----------------------------
+void SetCamera(vec2 uv, out vec3 ro, out vec3 rd);
+
+float rootHash(vec3 p) {
+    p = fract(p * .1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+}
+
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3. - 2. * f);
+    return mix(
+        mix(hash21(i), hash21(i + vec2(1, 0)), u.x),
+        mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), u.x),
+        u.y
+    );
+}
+
+float fbm2(vec2 p) {
+    float v = 0.;
+    float a = .5;
+    mat2 m = mat2(1.62, 1.17, -1.17, 1.62);
+    for(int i = 0; i < 5; i++) {
+        v += a * noise2(p);
+        p = m * p + 17.13;
+        a *= .5;
+    }
+    return v;
+}
+
+float noise3(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    vec3 u = f * f * (3. - 2. * f);
+    float n000 = rootHash(i + vec3(0, 0, 0));
+    float n100 = rootHash(i + vec3(1, 0, 0));
+    float n010 = rootHash(i + vec3(0, 1, 0));
+    float n110 = rootHash(i + vec3(1, 1, 0));
+    float n001 = rootHash(i + vec3(0, 0, 1));
+    float n101 = rootHash(i + vec3(1, 0, 1));
+    float n011 = rootHash(i + vec3(0, 1, 1));
+    float n111 = rootHash(i + vec3(1, 1, 1));
+    return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+               mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z);
+}
+
+float fbm3(vec3 p) {
+    float v = 0.;
+    float a = .5;
+    for(int i = 0; i < 4; i++) {
+        v += a * noise3(p);
+        p = p * 2.03 + vec3(17.7, 31.1, 11.3);
+        a *= .5;
+    }
+    return v;
+}
+
+vec3 boxBlockTexture(vec3 p, float tileSize);
+vec3 boxTreeTexture(vec3 p, float tileSize);
+vec3 boxDebrisTexture(vec3 p, float tileSize);
+vec3 boxRootTexture(vec3 p, float tileSize);
+vec3 tintTexture(vec3 pigment, vec3 tex, float amount);
+
+float forestCloudField(vec3 p) {
+    if(uForestClouds <= .001) return 0.;
+    float band = smoothstep(14., 42., p.y) * (1. - smoothstep(116., 178., p.y));
+    if(band <= .001) return 0.;
+    vec3 drift = vec3(uTemporalPhase * .15, uTemporalPhase * .022, -uTemporalPhase * .10);
+    float broad = fbm3(p * vec3(.006, .011, .006) + drift + uForestSeed * .021);
+    float fine = fbm3(p * vec3(.014, .020, .014) + drift * 1.5 + 13.4);
+    float breakup = fbm3(p * vec3(.026, .034, .026) - drift * .65 + 44.4);
+    float puff = smoothstep(.42, .70, broad * .78 + fine * .28) * smoothstep(.12, .72, breakup);
+    return puff * band * uForestClouds * 1.28;
+}
+
+vec3 forestStarSky(vec3 rd) {
+    if(uForestStars <= .001) return vec3(0.);
+    float sky = smoothstep(-.02, .55, rd.y);
+    if(sky <= .001) return vec3(0.);
+    vec2 sphere = vec2(atan(rd.z, rd.x) * .1591549, asin(clamp(rd.y, -1., 1.)) * .3183099);
+    sphere += vec2(uForestSeed * .013, uForestSeed * .021);
+    vec3 stars = clamp(vec3(1.25, 1.05, .82) * pow(noise2(sphere * 145.), 145.) * 48., 0., 1.);
+    stars += clamp(vec3(.85, 1.05, 1.35) * pow(noise2(sphere * 220. + 31.7), 260.) * 38., 0., 1.);
+    for(int i = 0; i < 9; i++) {
+        float fi = float(i);
+        vec3 dir = normalize(vec3(
+            hash21(vec2(fi, uForestSeed)) * 2. - 1.,
+            hash21(vec2(fi + 23.4, uForestSeed)) * .8 + .12,
+            hash21(vec2(fi + 71.1, uForestSeed)) * 2. - 1.
+        ));
+        stars += vec3(1.2, .98, .62) * pow(max(dot(rd, dir), 0.), 55000. - fi * 3200.) * .42;
+    }
+    return stars * sky * uForestStars;
+}
+
+vec3 forestCloudSky(vec3 ro, vec3 rd) {
+    if(uForestClouds <= .001) return vec3(0.);
+    float density = 0.;
+    for(int i = 0; i < 18; i++) {
+        float fi = float(i);
+        float dist = 78. + fi * 24.;
+        vec3 cp = ro + rd * dist;
+        float band = smoothstep(10., 46., cp.y) * (1. - smoothstep(122., 205., cp.y));
+        vec3 drift = vec3(uTemporalPhase * .15, uTemporalPhase * .022, -uTemporalPhase * .10);
+        float broad = fbm3(cp * vec3(.0055, .010, .0055) + drift + uForestSeed * .021);
+        float fine = fbm3(cp * vec3(.014, .020, .014) + drift * 1.5 + 13.4);
+        float breakup = fbm3(cp * vec3(.026, .034, .026) - drift * .65 + 44.4);
+        float puff = smoothstep(.42, .70, broad * .80 + fine * .28) * smoothstep(.14, .72, breakup) * band;
+        density += puff * .34 * (1. - density);
+    }
+    float horizon = smoothstep(-.08, .46, rd.y);
+    float alpha = smoothstep(.045, .32, density) * horizon * uForestClouds * 1.22;
+    vec3 cloud = mix(vec3(.13, .15, .14), uGroundTint*.42 + vec3(.30), .48);
+    return cloud * alpha * (.66 + .48 * smoothstep(.08, .75, rd.y));
+}
+
+vec3 forestBackgroundSky(vec3 ro, vec3 rd) {
+    float skyOn = max(uForestStars, uForestClouds);
+    float noStars = 1. - step(.001, uForestStars);
+    float tintPick = fract(uForestSeed * .013);
+    vec3 twilightTint = vec3(.12, .10, .18);
+    if(tintPick > .33) twilightTint = vec3(.09, .12, .20);
+    if(tintPick > .66) twilightTint = vec3(.20, .12, .075);
+    float horizonGlow = pow(1. - smoothstep(-.24, .96, rd.y), 1.08);
+    float horizonLine = exp(-abs(rd.y) * 4.2);
+    vec3 top = mix(vec3(.030, .034, .044), vec3(.070, .072, .080) + twilightTint * .42, noStars);
+    vec3 horizon = mix(vec3(.090, .088, .080) + uGroundTint * .26 + uStructureTint * .16 + uGroundAccentTint * .070,
+                       vec3(.145, .140, .132) + twilightTint * .74 + uStructureTint * .050,
+                       noStars);
+    vec3 gradient = mix(top, horizon, horizonGlow) + horizon * horizonLine * .26;
+    vec3 haze = (uGroundTint * .10 + uStructureTint * .075 + uGroundAccentTint * .030) * horizonGlow * max(skyOn, .36);
+    return gradient + haze + forestCloudSky(ro, rd) + forestStarSky(rd);
+}
+
+float voronoiEdge(vec2 p) {
+    vec2 g = floor(p);
+    vec2 f = fract(p);
+    float first = 8.;
+    float second = 8.;
+    for(int y = -1; y <= 1; y++) {
+        for(int x = -1; x <= 1; x++) {
+            vec2 o = vec2(float(x), float(y));
+            vec2 r = o + vec2(hash21(g + o), hash21(g + o + 19.7)) - f;
+            float d = dot(r, r);
+            if(d < first) {
+                second = first;
+                first = d;
+            } else if(d < second) {
+                second = d;
+            }
+        }
+    }
+    return sqrt(second) - sqrt(first);
+}
+
+vec3 boxBlockTexture(vec3 p, float tileSize) {
+    vec2 uv = vec2(p.x + p.z * .37, p.y + p.z * .16) * max(tileSize, .001) * .035;
+    return texture(uBlockTexture, uv).rgb;
+}
+
+vec3 boxTreeTexture(vec3 p, float tileSize) {
+    vec2 uv = vec2(p.x + p.z * .31, (p.y + p.z * .09) * .08) * max(tileSize, .001) * .035;
+    return texture(uTreeTexture, uv).rgb;
+}
+
+vec3 boxDebrisTexture(vec3 p, float tileSize) {
+    vec2 uv = vec2(p.x + p.z * .43, p.y + p.z * .22) * max(tileSize, .001) * .035;
+    return texture(uDebrisTexture, uv).rgb;
+}
+
+vec3 boxRootTexture(vec3 p, float tileSize) {
+    vec3 q = p * max(tileSize, .001) * .035;
+    vec3 tx = texture(uRootTexture, q.yz).rgb;
+    vec3 ty = texture(uRootTexture, q.xz).rgb;
+    vec3 tz = texture(uRootTexture, q.xy).rgb;
+    return (tx + ty + tz) / 3.;
+}
+
+vec3 tintTexture(vec3 pigment, vec3 tex, float amount) {
+    float luma = dot(tex, vec3(.299, .587, .114));
+    vec3 procedural = pigment * (.88 + .16 * luma);
+    vec3 mapped = mix(tex, tex * (vec3(.72) + pigment * .32), .16);
+    return mix(procedural, mapped, clamp(amount, 0., 1.));
+}
+
+vec2 groundMapUv(vec3 p) {
+    vec2 uv = p.xz * uGroundScale;
+    vec2 warp = vec2(fbm2(uv * 1.15 + 3.4), fbm2(uv * 1.15 + 37.2)) - .5;
+    float groundProc = clamp(uGroundWarpStrength, 0., 2.);
+    float mapStrength = clamp(uGroundImageStrength, 0., 1.);
+    return p.xz * uGroundImageScale + warp * groundProc * (.08 + .22 * mapStrength);
+}
+
+vec3 groundNormalFromMap(vec2 texUv, float strength) {
+    vec3 nm = texture(uGroundNormalTexture, texUv).rgb * 2. - 1.;
+    nm.xy *= mix(.35, 1.9, clamp(strength, 0., 2.) * .5);
+    nm.z = max(abs(nm.z), .18);
+    return normalize(vec3(nm.x, nm.z, -nm.y));
+}
+
+float groundSpecFromMap(vec2 texUv) {
+    vec3 spec = texture(uGroundSpecTexture, texUv).rgb;
+    return max(max(spec.r, spec.g), spec.b);
+}
+
+vec3 groundMaterial(vec3 p) {
+    vec2 uv = p.xz * uGroundScale;
+    vec2 warp = vec2(fbm2(uv * 1.15 + 3.4), fbm2(uv * 1.15 + 37.2)) - .5;
+    float groundProc = clamp(uGroundWarpStrength, 0., 2.);
+    float groundProc01 = clamp(groundProc, 0., 1.);
+    uv += warp * groundProc * (.10 + .30 * uGroundTextureStrength);
+
+    float broad = fbm2(uv * .42 + 11.7);
+    float mid = fbm2(uv * 1.9 + 41.3);
+    float fine = fbm2(uv * 5.6 + 7.4);
+    float dust = fbm2(uv * 7.5 + vec2(broad, mid) * 3.1);
+    float mapStrength = clamp(uGroundImageStrength, 0., 1.);
+    vec2 texUv = groundMapUv(p);
+    vec3 texColor = texture(iChannel2, texUv).rgb;
+    float texLum = dot(texColor, vec3(.299, .587, .114));
+    float pebble = smoothstep(.52, .90, fbm2(uv * 11. + warp * 4.)) * smoothstep(.30, .82, fine) * groundProc01;
+    float crack = 0.;
+
+    vec3 asphalt = uGroundTint * (.30 + .44 * mid + .12 * dust);
+    vec3 dirtBase = mix(uGroundTint, uGroundTint * vec3(.92, .68, .46) + vec3(.11, .06, .035), .38);
+    vec3 dirt = dirtBase * (.46 + .58 * broad + .20 * dust) + vec3(.12, .075, .045) * pebble;
+    vec3 cement = mix(uGroundTint * (.58 + .36 * broad + .15 * mid), vec3(.68, .68, .63), .25) - crack * vec3(.16);
+    vec3 perlin = uGroundTint * (.48 + .64 * broad + .18 * mid);
+
+    float mode = floor(uGroundPattern + .5);
+    vec3 material = perlin;
+    if(mode > .5 && mode < 1.5) material = asphalt;
+    if(mode > 1.5 && mode < 2.5) material = dirt;
+    if(mode > 2.5 && mode < 3.5) material = cement;
+
+    material = mix(uGroundTint * (.62 + .22 * broad), material, min(.55, uGroundTextureStrength * .32));
+    vec3 proceduralRelief = material * mix(1., .72 + .26 * broad + .16 * fine + .10 * pebble, groundProc01);
+    vec3 texTint = mix(uGroundTint, uGroundAccentTint, .18);
+    vec3 texGrain = texTint * (.18 + 1.34 * texLum);
+    vec3 texChromatic = mix(texColor, texColor * (texTint + vec3(.34)), .18);
+    texChromatic *= .84 + .22 * texLum;
+    vec3 mappedGround = mix(texGrain, texChromatic, .92);
+    mappedGround *= mix(1., .985 + .02 * fine + .015 * broad, groundProc01);
+    material = mix(proceduralRelief, mappedGround, clamp(.88 + mapStrength * .10, 0., .99));
+    material += (mappedGround - material) * max(0., uGroundImageStrength - 1.) * (.20 + .10 * fine);
+    material += uGroundAccentTint * crack * uGroundCrackStrength * .42;
+    material = mix(material, material * (.96 + .05 * broad), .08 * groundProc01);
+    if(uGroundFakeBump > .5) {
+        float height = mix(broad*.34 + mid*.28 + fine*.18 + pebble*.20, texLum, mapStrength * .86);
+        float relief = smoothstep(.20, .82, abs(height - dust) + pebble*.38 + crack*.24);
+        float grainLight = .5 + .5 * sin(uv.x*5.4 + uv.y*3.1 + height*9.0 + broad*4.0);
+        material *= mix(1., mix(.92, 1.11, relief * (.34 + .20 * grainLight)), groundProc01);
+        material += uGroundAccentTint * relief * (.010 + .014 * crack) * groundProc01;
+    }
+    return max(material, vec3(0.));
+}
+
+vec3 recursiveBlockMaterial(vec3 p, float surface, float depth) {
+    float shell = exp(-abs(surface) * (.045 + .04 * uSurfaceFeedback));
+    float body = 1. - smoothstep(0., 18., abs(surface));
+    float grain = .94 + .08 * fbm2(p.xz * .022 + vec2(p.y * .012, p.y * .018));
+    float chips = .94 + .06 * hash21(floor(p.xz * .055 + p.yy * .023));
+    float oxidation = smoothstep(.32, .86, fbm3(p * vec3(.028, .041, .028) + 17.4));
+    float mineralBand = smoothstep(.18, .84, .5 + .5 * sin(p.y * .11 + fbm2(p.xz * .017) * 7.));
+    vec3 pigment = mix(uBlockTint, uBlockAccentTint, oxidation);
+    pigment = mix(pigment, mix(uStructureTint, uBlockAccentTint, .62), mineralBand * .34);
+    if(shell + body > .04 && uBlockImageStrength > .001) {
+        pigment = tintTexture(pigment, boxBlockTexture(p, uBlockTextureScale), uBlockImageStrength * .82);
+    }
+    float heightFade = .35 + .65 * smoothstep(.4, 9., abs(p.y + 6.));
+    float distanceFade = exp(-depth * .0025);
+    return pigment * uBlockColorStrength * distanceFade * heightFade * grain * chips * (shell * 82. + body * 18.);
+}
+
+vec3 blockMorphDomain(vec3 q);
+
+float recursiveStructureSdf(vec3 q) {
+    q = blockMorphDomain(q);
+    vec3 p = q;
+    float s = 0.;
+    for(float c = 2.5e2; c > uFractalMin; c *= uFractalDecay) {
+        p = q;
+        p.xz *= mat2(cos(c + vec4(0,33,11,0)));
+        p = abs(fract(p/c)*c - c/2.) - c*.15;
+        s = max(s, min(p.x, min(p.y, p.z)));
+    }
+    float opening = mix(-1e4, 8.*uRecursiveOpening - abs(q.x), smoothstep(.001, .02, uRecursiveOpening));
+    return max(uSurfaceFeedback * s, opening);
+}
+
+vec3 recursiveSurfaceMaterial(vec3 p) {
+    float grain = .94 + .08 * fbm2(p.xz * .022 + vec2(p.y * .012, p.y * .018));
+    float chips = .94 + .06 * hash21(floor(p.xz * .055 + p.yy * .023));
+    float oxidation = smoothstep(.32, .86, fbm3(p * vec3(.028, .041, .028) + 17.4));
+    float mineralBand = smoothstep(.18, .84, .5 + .5 * sin(p.y * .11 + fbm2(p.xz * .017) * 7.));
+    vec3 pigment = mix(uBlockTint, uBlockAccentTint, oxidation);
+    pigment = mix(pigment, mix(uStructureTint, uBlockAccentTint, .62), mineralBand * .34);
+    pigment = tintTexture(pigment, boxBlockTexture(p, uBlockTextureScale), uBlockImageStrength);
+    float heightFade = .42 + .58 * smoothstep(.4, 9., abs(p.y + 6.));
+    return pigment * uBlockColorStrength * heightFade * grain * chips;
+}
+
+const float HYBRID_FLOOR_Y = -6.;
+
+float hybridBox(vec3 p, vec3 b) {
+    vec3 q = abs(p) - b;
+    return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.);
+}
+
+float hybridEllipsoid(vec3 p, vec3 r) {
+    return (length(p / r) - 1.) * min(r.x, min(r.y, r.z));
+}
+
+float hybridCylinderY(vec3 p, float halfHeight, float radius) {
+    vec2 d = abs(vec2(length(p.xz), p.y)) - vec2(radius, halfHeight);
+    return min(max(d.x, d.y), 0.) + length(max(d, 0.));
+}
+
+float hybridTaperedCapsule(vec3 p, vec3 a, vec3 b, float ra, float rb) {
+    vec3 pa = p - a;
+    vec3 ba = b - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1.0e-5), 0., 1.);
+    return length(pa - ba*h) - mix(ra, rb, h);
+}
+
+vec3 blockMorphDomain(vec3 q) {
+    float amount = clamp(uBlockMorphStrength, 0., 1.) * clamp(uBlockMorphEnabled, 0., 1.);
+    if(amount <= .001) return q;
+    float t = uBlockMorphPhase;
+    vec3 drift = vec3(
+        sin(q.y * .032 + q.z * .017 + t * 1.31),
+        sin(q.z * .026 + q.x * .021 + t * 1.07 + 2.1),
+        sin(q.x * .029 + q.y * .019 - t * 1.19 + 4.2)
+    );
+    drift += .45 * sin(q.yzx * .052 + vec3(1.7, 3.4, 5.1) + t * vec3(.73, .91, .61));
+    return q + drift * amount * 7.5;
+}
+
+vec4 hybridClusterProfile(vec2 pos, float clusterSize, float seedOffset) {
+    vec2 cell = floor(pos / clusterSize);
+    vec2 jitter = vec2(hash21(cell + seedOffset), hash21(cell + seedOffset + 19.7)) - .5;
+    vec2 center = (cell + .5 + jitter * .68) * clusterSize;
+    vec2 offset = pos - center;
+    float radius = clusterSize * mix(.26, .48, hash21(cell + seedOffset + 41.2));
+    float angle = atan(offset.y, offset.x);
+    float outline = .90
+        + .18 * sin(angle * (2. + floor(hash21(cell + seedOffset + 62.1) * 4.)) + hash21(cell + seedOffset + 82.7) * 6.2831853)
+        + .10 * sin(angle * (5. + floor(hash21(cell + seedOffset + 92.8) * 4.)) + hash21(cell + seedOffset + 12.9) * 6.2831853);
+    float d = length(offset) / max(radius * outline, .001);
+    float rawCenter = 1. - smoothstep(.0, 1., d);
+    float island = 1. - smoothstep(.70, 1.04, d);
+    float pocketNoise = fbm2(pos * (0.018 + 0.012 * hash21(cell + seedOffset + 54.6)) + cell * 1.73 + seedOffset);
+    float pocket = smoothstep(.20, .76, pocketNoise + rawCenter * .20);
+    float gate = island * mix(.52, 1., pocket);
+    return vec4(clamp(rawCenter * gate, 0., 1.), clamp(gate, 0., 1.), hash21(cell + seedOffset + 114.7), clamp(d, 0., 2.));
+}
+
+vec2 hybridCluster(vec2 pos, float clusterSize, float seedOffset) {
+    return hybridClusterProfile(pos, clusterSize, seedOffset).xy;
+}
+
+float hybridSpireSdf(vec3 p) {
+    if(uHybridSolidAmount <= .001) return 1e4;
+    float y = p.y - HYBRID_FLOOR_Y;
+    float scale = mix(.56, 1.18, uHybridSolidScale);
+    float spacing = mix(72., 42., uHybridSolidAmount) / scale;
+    vec2 cell = floor(p.xz / spacing);
+    vec2 local = (fract(p.xz / spacing) - .5) * spacing;
+    vec2 jitter = vec2(hash21(cell + uHybridSolidSeed + 7.3), hash21(cell + uHybridSolidSeed + 19.8)) - .5;
+    local -= jitter * spacing * .38;
+    float seed = hash21(cell + floor(uHybridSolidSeed) * .41 + 51.7);
+    float live = step(mix(.985, .90, uHybridSolidAmount), seed);
+    float h = mix(4., 18., seed) * scale;
+    float yn = clamp(y / max(h, .001), 0., 1.);
+    float angle = atan(local.y, local.x);
+    float ribs = .84 + .16 * sin(angle * (4. + floor(seed * 6.)) + y * .34 + seed * 11.);
+    float radius = mix(.8, 2.4, hash21(cell + 83.2)) * scale * pow(1. - yn, 1.18) * ribs + .08;
+    float side = length(local) - radius;
+    float cap = max(-y, y - h);
+    return mix(1e4, max(side, cap), live);
+}
+
+float hybridDebrisSdf(vec3 p) {
+    if(uStructureStrength <= .001) return 1e4;
+    float strength = clamp(uStructureStrength / 3., 0., 1.);
+    float rubbleDensity = clamp(strength * 2., 0., 1.);
+    float spacing = mix(4.4, 2.65, rubbleDensity);
+    vec2 cell = floor(p.xz / spacing);
+    vec2 local = (fract(p.xz / spacing) - .5) * spacing;
+    vec2 jitter = vec2(hash21(cell + 3.1), hash21(cell + 11.7)) - .5;
+    local -= jitter * spacing * .68;
+    vec2 center = (cell + .5) * spacing + jitter * spacing * .68;
+    vec4 cluster = hybridClusterProfile(center, mix(30., 18., rubbleDensity), 11.4 + uHybridSolidSeed * .03);
+    float rank = hash21(cell + 131.6 + uHybridSolidSeed * .11);
+    float centerDominance = pow(cluster.x, 3.0) * mix(.62, 1.18, cluster.z);
+    float supportSize = pow(rank, 1.5) * pow(cluster.x, .86);
+    float clusterScale = mix(.22, .78, pow(cluster.x, .72)) + centerDominance * 1.12 + supportSize * .32;
+    clusterScale *= mix(.70, 1.24, hash21(cell + 149.9));
+    clusterScale = clamp(clusterScale, .12, 2.20);
+    float seed = hash21(cell + 27.4);
+    float liveChance = min(1., (mix(.014, .052, rubbleDensity) + pow(cluster.x, .72) * mix(.86, 1.12, rubbleDensity)) * smoothstep(.36, .62, cluster.y) * 1.45);
+    float live = step(seed, liveChance);
+    float corridor = mix(1., smoothstep(3.8*uRecursiveOpening + 2., 3.8*uRecursiveOpening + 10., abs(p.x)), step(.001, uRecursiveOpening));
+    float pileLift = pow(cluster.x, 2.2) * mix(.0, .72, rank) * clusterScale;
+    float halfH = mix(.16, .78, pow(hash21(cell + 61.2), .72)) * clusterScale;
+    float longSide = mix(1.10, 4.15, pow(hash21(cell + 72.9), 1.05)) * clusterScale;
+    float shortSide = mix(.38, 1.36, pow(hash21(cell + 91.4), 1.22)) * clusterScale;
+    float swapAxis = step(.5, hash21(cell + 109.6));
+    float w = mix(longSide, shortSide, swapAxis);
+    float z = mix(shortSide, longSide, swapAxis);
+    float angle = (hash21(cell + 45.6) - .5) * 6.2831853;
+    float ca = cos(angle);
+    float sa = sin(angle);
+    local = mat2(ca, sa, -sa, ca) * local;
+    vec3 q = vec3(local.x, p.y - (HYBRID_FLOOR_Y + pileLift + halfH), local.y);
+    float base = hybridBox(q, vec3(w, halfH, z));
+    vec3 biteOffset = vec3((hash21(cell + 39.7) - .5) * w * .72, halfH*.55, (hash21(cell + 57.3) - .5) * z * .72);
+    float bite = hybridBox(q - biteOffset, vec3(w*.32, halfH*.48, z*.32));
+    float irregular = max(base, -bite);
+    float startClear = step(14., length(center - vec2(0., 22.)));
+    float enabled = live * step(.08, corridor) * startClear;
+    return mix(1e4, irregular, enabled);
+}
+
+vec2 hybridTreeScene(vec3 p) {
+    if(uForestTrees <= .001) return vec2(1e4, 0.);
+    float treeAmount = min(uForestTrees * .75, .65);
+    float treeMix = clamp(treeAmount, 0., 1.);
+    float spacing = mix(23., 10.5, treeMix) / max(.55, uForestScale);
+    vec2 cell = floor(p.xz / spacing);
+    vec2 local = (fract(p.xz / spacing) - .5) * spacing;
+    vec2 jitter = vec2(hash21(cell + uForestSeed + 7.1), hash21(cell + uForestSeed + 19.7)) - .5;
+    local -= jitter * spacing * .58;
+    vec2 treeCenter = (cell + .5) * spacing + jitter * spacing * .58;
+    vec4 cluster = hybridClusterProfile(treeCenter, mix(64., 32., treeMix) / max(.55, uForestScale), 77.2 + uForestSeed * .07);
+    float sizeRank = hash21(cell + uForestSeed * .19 + 205.4);
+    float hero = pow(cluster.x, 3.4) * mix(.78, 1.28, cluster.z);
+    float support = pow(sizeRank, 1.55) * pow(cluster.x, .82);
+    float clusterScale = mix(.14, .82, pow(cluster.x, .62)) + hero * 1.30 + support * .36;
+    clusterScale *= mix(.64, 1.16, hash21(cell + 211.9));
+    clusterScale = clamp(clusterScale, .10, 1.85);
+    float seed = hash21(cell + floor(uForestSeed) * .37 + 41.2);
+    float roadHalfWidth = 5.5 + uRecursiveOpening * 4.9;
+    float sideShoulder = smoothstep(roadHalfWidth, roadHalfWidth + 10., abs(treeCenter.x));
+    float outerFalloff = 1. - smoothstep(roadHalfWidth + 125., roadHalfWidth + 190., abs(treeCenter.x));
+    float roadSideGate = sideShoulder * outerFalloff;
+    float liveChance = (mix(.03, .22, treeMix) + pow(cluster.x, .88) * mix(.72, .96, treeMix)) * smoothstep(.26, .54, cluster.y) * roadSideGate * mix(1., 1.45, clamp(uForestTrees, 0., 1.));
+    float live = step(seed, liveChance);
+    float habit = hash21(cell + uForestSeed * .73 + 83.1);
+    float h = mix(9., 46., pow(sizeRank, .58)) * mix(.82, 1.16, uForestScale) * clusterScale;
+    float y = p.y - HYBRID_FLOOR_Y;
+    vec3 q = vec3(local.x, y, local.y);
+    float baseRadius = mix(.42, 1.22, seed) * mix(.62, 1.18, clusterScale);
+    vec3 base = vec3(0.);
+    vec3 bend1 = vec3((hash21(cell + 11.2) - .5) * h * .08, h*.28, (hash21(cell + 13.8) - .5) * h * .08);
+    vec3 bend2 = vec3((hash21(cell + 17.6) - .5) * h * .16, h*.63, (hash21(cell + 22.4) - .5) * h * .16);
+    vec3 top = vec3((hash21(cell + 29.1) - .5) * h * .22, h, (hash21(cell + 34.7) - .5) * h * .22);
+    float treeAbstractLevel = clamp(uTreeAbstractness, 0., 5.);
+    float treeAbstractBlend = smoothstep(0., 2., treeAbstractLevel);
+    float treeAbstractExtra = max(treeAbstractLevel - 1., 0.);
+    float treeMorph = clamp(uTreeMorphEnabled, 0., 1.) * clamp(uTreeMorphStrength, 0., 1.) * (.12 + .30 * min(treeAbstractLevel, 1.));
+    float morphTime = uTreeMorphPhase * mix(.65, 1.75, hash21(cell + 301.6)) + seed * 6.2831853;
+    bend1.xz += vec2(sin(morphTime + .7), cos(morphTime * .83 + 1.4)) * h * .035 * treeMorph;
+    bend2.xz += vec2(sin(morphTime * 1.17 + 2.1), cos(morphTime * .91 + 3.2)) * h * .060 * treeMorph;
+    top.xz += vec2(sin(morphTime * .77 + 4.0), cos(morphTime * 1.09 + 5.1)) * h * .085 * treeMorph;
+    float forkSeed = hash21(cell + 63.4);
+    vec3 forkTop = bend1 + normalize(vec3(
+        (forkSeed - .5) * 1.8,
+        mix(.46, .92, hash21(cell + 68.1)),
+        (hash21(cell + 71.5) - .5) * 1.8
+    )) * h * mix(.28, .58, forkSeed);
+
+    float trunk = hybridTaperedCapsule(q, base, bend1, baseRadius, baseRadius*.76);
+    trunk = min(trunk, hybridTaperedCapsule(q, bend1, bend2, baseRadius*.76, baseRadius*.46));
+    trunk = min(trunk, hybridTaperedCapsule(q, bend2, top, baseRadius*.46, baseRadius*.16));
+    trunk = min(trunk, mix(1e4, hybridTaperedCapsule(q, bend1, forkTop, baseRadius*.52, baseRadius*.12), step(.47, forkSeed)));
+
+    float branchDist = 1e4;
+    float leafDist = 1e4;
+    float branchCount = 2. + floor(hash21(cell + 57.4) * 5.);
+    for(int bi = 0; bi < 6; bi++) {
+        float fi = float(bi);
+        float enabled = 1. - step(branchCount, fi + .5);
+        float bSeed = hash21(cell + vec2(fi*13.7 + 5.1, fi*29.3 + 17.4) + uForestSeed);
+        float level = mix(.22, .82, hash21(cell + vec2(fi*9.3 + 2.7, fi*17.1 + 8.6)));
+        vec3 attach = mix(base, top, level);
+        attach.xz += vec2(
+            sin(level * 4.2 + seed * 5.1),
+            cos(level * 3.7 + seed * 6.4)
+        ) * h * .035;
+        float angle = fi * 2.399963 + seed * 6.283185 + bSeed * 1.7;
+        float spread = mix(.22, .72, habit);
+        float branchLen = h * mix(.12, .34, bSeed) * mix(.82, 1.18, 1. - habit);
+        vec3 branchDir = normalize(vec3(
+            cos(angle) * mix(.58, 1.12, spread),
+            mix(.18, .72, hash21(cell + fi + 71.2)),
+            sin(angle) * mix(.58, 1.12, spread)
+        ));
+        vec3 branchEnd = attach + branchDir * branchLen;
+        float br = hybridTaperedCapsule(q, attach, branchEnd, baseRadius*mix(.20, .42, bSeed), baseRadius*mix(.07, .16, bSeed));
+        branchDist = min(branchDist, mix(1e4, br, enabled));
+
+        float splitSeed = hash21(cell + vec2(fi*31.7 + 19.2, fi*7.9 + 41.3));
+        vec3 sideDir = normalize(vec3(
+            cos(angle + mix(-1.1, 1.1, splitSeed)),
+            mix(.10, .58, splitSeed),
+            sin(angle + mix(-1.1, 1.1, splitSeed))
+        ));
+        vec3 splitStart = mix(attach, branchEnd, mix(.48, .72, splitSeed));
+        vec3 splitEnd = splitStart + sideDir * branchLen * mix(.38, .72, splitSeed);
+        float twig = hybridTaperedCapsule(q, splitStart, splitEnd, baseRadius*.15, baseRadius*.045);
+        branchDist = min(branchDist, mix(1e4, twig, enabled));
+
+        float tuftOn = step(.48 + habit*.22, hash21(cell + vec2(fi*5.4 + 83.1, fi*11.2 + 91.7)));
+        vec3 tuftCenter = branchEnd + sideDir * branchLen * .10;
+        vec3 tuftRadius = vec3(
+            branchLen * mix(.08, .18, splitSeed),
+            branchLen * mix(.06, .14, bSeed),
+            branchLen * mix(.08, .18, 1. - splitSeed)
+        );
+        float tuft = hybridEllipsoid(q - tuftCenter, tuftRadius);
+        leafDist = min(leafDist, mix(1e4, tuft, enabled * tuftOn));
+    }
+    if(live < .5) return vec2(1e4, 0.);
+    float woody = min(trunk, branchDist);
+    float figurative = min(woody, leafDist);
+    vec3 aq = q;
+    float twist = (q.y / max(h, .001)) * mix(.8, 4.4, habit) * (1. + treeAbstractExtra * .80) + seed * 6.2831853;
+    aq.xz *= mat2(cos(twist), sin(twist), -sin(twist), cos(twist));
+    float abstractTree = hybridTaperedCapsule(aq, base, top, baseRadius*1.28, baseRadius*.24);
+    for(int ai = 0; ai < 5; ai++) {
+        float fa = float(ai);
+        float level = mix(.16, .92, hash21(cell + vec2(fa*8.4 + 21.1, fa*13.7 + 5.2)));
+        float lSeed = hash21(cell + vec2(fa*17.4 + 4.6, fa*23.1 + 9.8));
+        float lAngle = fa * 2.399963 + seed * 6.2831853 + lSeed;
+        vec3 lobeCenter = mix(base, top, level);
+        lobeCenter.xz += vec2(cos(lAngle), sin(lAngle)) * h * mix(.035, .20, lSeed);
+        vec3 lobeRadius = vec3(
+            baseRadius * mix(1.1, 3.6, lSeed) * (1. - level*.34),
+            h * mix(.035, .13, hash21(cell + fa + 87.2)),
+            baseRadius * mix(.65, 2.4, 1. - lSeed) * (1. - level*.30)
+        ) * vec3(1. + treeAbstractExtra * .70, 1., 1. + treeAbstractExtra * .70);
+        abstractTree = min(abstractTree, hybridEllipsoid(q - lobeCenter, lobeRadius));
+    }
+    float ribAngle = atan(aq.z, aq.x);
+    abstractTree += sin(ribAngle * (3. + floor(seed * 6.)) + q.y * .22 + seed * 9.) * baseRadius * (.055 + treeAbstractExtra * .070);
+    float treeDist = mix(figurative, min(abstractTree, trunk), treeAbstractBlend);
+    return uTreeAbstractness > .52 ? vec2(treeDist, 4.) : (woody < leafDist ? vec2(treeDist, 4.) : vec2(treeDist, 5.));
+}
+
+vec2 hybridScene(vec3 p) {
+    float ground = p.y - HYBRID_FLOOR_Y;
+    float recursive = recursiveStructureSdf(p);
+    float debris = hybridDebrisSdf(p);
+    float spire = hybridSpireSdf(p);
+    vec2 tree = hybridTreeScene(p);
+    float treeKeepout = mix(.55, 1.25, clamp(uForestTrees, 0., 1.));
+    if(tree.x < treeKeepout) {
+        recursive = max(recursive, tree.x);
+        debris = max(debris, tree.x);
+        spire = max(spire, tree.x);
+    }
+    vec2 best = vec2(ground, 1.);
+    if(recursive < best.x) best = vec2(recursive, 3.);
+    if(debris < best.x) best = vec2(debris, 6.);
+    if(tree.x < best.x) best = tree;
+    if(spire < best.x) best = vec2(spire, 2.);
+    if(tree.x < treeKeepout) best = tree;
+    return best;
+}
+
+vec3 hybridNormal(vec3 p) {
+    vec2 e = vec2(.035, 0.);
+    return normalize(vec3(
+        hybridScene(p + e.xyy).x - hybridScene(p - e.xyy).x,
+        hybridScene(p + e.yxy).x - hybridScene(p - e.yxy).x,
+        hybridScene(p + e.yyx).x - hybridScene(p - e.yyx).x
+    ));
+}
+
+vec3 hybridTreeNormal(vec3 p) {
+    vec2 e = vec2(.035, 0.);
+    return normalize(vec3(
+        hybridTreeScene(p + e.xyy).x - hybridTreeScene(p - e.xyy).x,
+        hybridTreeScene(p + e.yxy).x - hybridTreeScene(p - e.yxy).x,
+        hybridTreeScene(p + e.yyx).x - hybridTreeScene(p - e.yyx).x
+    ));
+}
+
+vec3 hybridMaterial(vec3 p, float materialId, float depth) {
+    if(materialId < 1.5) {
+        vec3 ground = groundMaterial(p);
+        return clamp(ground * .24, 0., 1.18);
+    }
+    if(materialId < 2.5) {
+        float mineral = smoothstep(.24, .82, fbm3(p * vec3(.09, .06, .09) + uHybridSolidSeed * .03));
+        float strata = .5 + .5 * sin((p.y - HYBRID_FLOOR_Y) * .48 + fbm2(p.xz * .05) * 7.);
+        vec3 base = mix(uBlockTint, uBlockAccentTint, mineral);
+        return tintTexture(mix(base, mix(uStructureTint, uGroundAccentTint, .18), strata * .10), boxDebrisTexture(p, uDebrisTextureScale), uDebrisImageStrength);
+    }
+    if(materialId < 3.5) {
+        vec3 body = recursiveSurfaceMaterial(p);
+        vec3 emission = recursiveBlockMaterial(p, 0., depth) * .0065;
+        return body * 1.12 + emission;
+    }
+    if(materialId < 4.5) {
+        float bark = .56 + .44 * fbm3(p * vec3(.18, .07, .18) + uForestSeed * .02);
+        vec3 wood = mix(uRootTint * .48 + uBlockTint * .18, uRootAccentTint * .46 + uGroundTint * .16, bark);
+        return tintTexture(wood, boxTreeTexture(p, uTreeTextureScale), uTreeImageStrength);
+    }
+    if(materialId < 5.5) {
+        float leaf = .52 + .48 * fbm3(p * vec3(.12, .09, .12) + uForestSeed * .03);
+        vec3 canopy = mix(uCanopyTint * .62 + uGroundAccentTint * .14, uRootAccentTint * .26 + uCanopyTint * .54, leaf);
+        return tintTexture(canopy, boxTreeTexture(p + vec3(19.4), uTreeTextureScale * .82), uTreeImageStrength * .86);
+    }
+    vec3 tex = boxDebrisTexture(p, uDebrisTextureScale);
+    float texLum = dot(tex, vec3(.299, .587, .114));
+    vec3 earth = mix(vec3(.30, .285, .255), vec3(.70, .66, .58), smoothstep(.18, .86, texLum));
+    vec3 rubble = mix(tex, tex * earth, .46);
+    rubble = mix(rubble, earth * (.72 + .56 * texLum), .20);
+    return clamp(rubble, vec3(.025), vec3(.92));
+}
+
+vec4 traceHybridSurface(vec3 ro, vec3 rd) {
+    float t = .2;
+    float materialId = 0.;
+    bool hit = false;
+    for(int j = 0; j < 88; j++) {
+        if(t > 320.) break;
+        vec2 scene = hybridScene(ro + rd * t);
+        if(scene.x < .035) {
+            materialId = scene.y;
+            hit = true;
+            break;
+        }
+        t += max(scene.x * .72, .035);
+    }
+    if(!hit) return vec4(0.);
+    vec3 p = ro + rd * t;
+    vec3 n = hybridNormal(p);
+    vec2 treeAtHit = hybridTreeScene(p);
+    float treeCapture = mix(.24, .78, clamp(uForestTrees, 0., 1.));
+    if(treeAtHit.x < treeCapture && treeAtHit.y > 3.5 && treeAtHit.y < 5.5) {
+        materialId = treeAtHit.y;
+        n = hybridTreeNormal(p);
+    }
+    vec3 lightDir = normalize(vec3(.42, .78, .34));
+    if(materialId < 1.5) lightDir = normalize(mix(lightDir, normalize(vec3(-.78, .34, .52)), .72));
+    vec2 groundUv = groundMapUv(p);
+    if(materialId < 1.5 && uGroundUseNormalMap > .5) {
+        n = normalize(mix(n, groundNormalFromMap(groundUv, uGroundNormalStrength), clamp(.30 + .40 * uGroundNormalStrength, 0., .95)));
+    }
+    vec3 viewDir = normalize(-rd);
+    vec3 headLightDir = normalize(viewDir + vec3(0., .10, 0.));
+    float diffuse = max(dot(n, lightDir), 0.);
+    float headDiffuse = max(dot(n, headLightDir), 0.);
+    float hemi = .34 + .34 * max(n.y, 0.);
+    float rim = pow(max(1. - max(dot(n, -rd), 0.), 0.), 2.3);
+    float drama = clamp(uLightingDrama, 0., 1.);
+    float ambientScale = mix(.76, 0., drama);
+    float keyScale = mix(.90, .45, drama);
+    float headScale = mix(.18, 2.65, drama);
+    vec3 material = hybridMaterial(p, materialId, t);
+    vec3 color = material * (hemi * ambientScale + diffuse * .76 * keyScale + headDiffuse * headScale);
+    if(materialId < 1.5 && uGroundUseSpecMap > .5) {
+        float specMap = smoothstep(.025, .72, groundSpecFromMap(groundUv));
+        vec3 fixedHalf = normalize(lightDir + viewDir);
+        float fixedSpec = pow(max(dot(n, fixedHalf), 0.), mix(8., 30., specMap));
+        float headSpec = pow(max(dot(reflect(-headLightDir, n), viewDir), 0.), mix(2.8, 12., specMap));
+        float wetGrazing = pow(max(1. - dot(n, viewDir), 0.), 1.7) * (.18 + .82 * specMap);
+        float spec = (fixedSpec * mix(.55, .25, drama) + headSpec * mix(3.2, 10.5, drama) + wetGrazing * mix(.62, 1.28, drama)) * (.18 + .82 * specMap);
+        color += mix(vec3(.34), uGroundAccentTint + vec3(.22), .34) * spec * uGroundSpecStrength * mix(1.7, 2.9, drama);
+    }
+    if(materialId > 2.5 && materialId < 3.5) color += material * .18;
+    color += uGroundAccentTint * rim * .12;
+    float fogAmount = clamp(uFogStrength, 0., 4.);
+    float horizonFog = 1. - smoothstep(.02, .62, rd.y);
+    float lowAir = 1. - smoothstep(8., 92., p.y - HYBRID_FLOOR_Y);
+    float fogNoise = .78 + .30 * fbm2(p.xz * .014 + vec2(uForestSeed * .021, uTemporalPhase * .018));
+    float valleyFog = clamp((.18 + .82 * horizonFog) * (.22 + .78 * lowAir) * fogNoise, 0., 1.);
+    float visibility = exp(-(t * t) * (.000005 + .000017 * valleyFog) * fogAmount);
+    float haze = smoothstep(35., 285., t);
+    vec3 skyFog = forestBackgroundSky(ro, rd);
+    vec3 fogColor = mix(vec3(.30, .31, .30) + uGroundTint * .08, skyFog * .54 + vec3(.22) + uGroundTint * .10, horizonFog * .62);
+    float groundDissolve = 1.;
+    if(materialId < 1.5) {
+        float dissolveRamp = smoothstep(58., 220., t);
+        float dissolveNoise = fbm2(p.xz * .035 + vec2(uForestSeed * .013, uTemporalPhase * .015));
+        groundDissolve = 1. - smoothstep(.16, .92, dissolveRamp + (dissolveNoise - .5) * .42);
+        color = mix(fogColor, color, groundDissolve);
+    }
+    float keepFloor = max(visibility, .10 + .10 * (1. - valleyFog));
+    float keepSolid = max(visibility, .34 + .22 * (1. - lowAir));
+    float fogKeep = materialId < 1.5 ? keepFloor : keepSolid;
+    color = mix(fogColor, color, fogKeep);
+    color += (uGroundTint * .06 + uStructureTint * .032 + uGroundAccentTint * .016) * haze * valleyFog * (1. - visibility);
+    float alpha = 1.;
+    if(materialId > 2.5 && materialId < 3.5) alpha = .88;
+    if(materialId > 3.5 && materialId < 5.5) alpha = 1.;
+    if(materialId < 1.5) alpha *= groundDissolve;
+    alpha *= mix(.42, 1., 1. - smoothstep(105., 320., t));
+    return vec4(color, alpha);
+}
+
+void mainImage(out vec4 o, vec2 u) {
+    vec3 ro, D;
+    vec3 r = iResolution;
+    // match camera uv
+    u = u/r.xy * 2.0 - 1.0;
+    u.y *= r.y/r.x;
+    SetCamera(u, ro, D);
+    o = vec4(tanh(forestBackgroundSky(ro, D) * .45), 0.);
+    vec4 hybrid = traceHybridSurface(ro, D);
+    o.rgb = mix(o.rgb, hybrid.rgb, hybrid.a);
+    o.w = hybrid.a;
+}
+
+
+
+
+
+
+
+//----------------------------
+// CAMERA FROM @morimea:https://www.shadertoy.com/view/sltyR2
+//----------------------------
+
+#define load(P) texelFetch(iChannel0, ivec2(P), 0)
+#define SS(x, y, z) smoothstep(x, y, z)
+
+const ivec2 POSITION = ivec2(1, 0);
+
+const ivec2 VMOUSE = ivec2(2, 0);
+
+
+void SetCamera(vec2 uv, out vec3 ro, out vec3 rd)
+{
+    ro = load(POSITION).xyz;
+    vec2 m = load(VMOUSE).xy;
+    m.x = -m.x;
+    m *= 3.;
+
+    float fov = uFov;
+    float aspect = iResolution.x / iResolution.y;
+    float screenSize = (1.0 / (tan(((180.-fov)* (3.1415926 / 180.0)) / 2.0)));
+    rd = vec3(uv*screenSize, 1./aspect);
+    rd = normalize(rd);
+    mat3 rotX = mat3(1.0, 0.0, 0.0, 0.0, cos(m.y), sin(m.y), 0.0, -sin(m.y), cos(m.y));
+    mat3 rotY = mat3(cos(m.x), 0.0, -sin(m.x), 0.0, 1.0, 0.0, sin(m.x), 0.0, cos(m.x));
+    rd = (rotY * rotX) * rd;
+}
+//--------------------------
+`;
+
+      const bufferBLiteSource = String.raw`
+#define load(P) texelFetch(iChannel0, ivec2(P), 0)
+
+const ivec2 POSITION = ivec2(1, 0);
+const ivec2 VMOUSE = ivec2(2, 0);
+
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+float hash31(vec3 p) {
+    p = fract(p * .1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+}
+
+float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3. - 2. * f);
+    return mix(
+        mix(hash21(i), hash21(i + vec2(1, 0)), u.x),
+        mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), u.x),
+        u.y
+    );
+}
+
+float fbm2(vec2 p) {
+    float v = 0.;
+    float a = .5;
+    mat2 m = mat2(1.62, 1.17, -1.17, 1.62);
+    for(int i = 0; i < 5; i++) {
+        v += a * noise2(p);
+        p = m * p + 17.13;
+        a *= .5;
+    }
+    return v;
+}
+
+float noise3(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    vec3 u = f * f * (3. - 2. * f);
+    float n000 = hash31(i + vec3(0, 0, 0));
+    float n100 = hash31(i + vec3(1, 0, 0));
+    float n010 = hash31(i + vec3(0, 1, 0));
+    float n110 = hash31(i + vec3(1, 1, 0));
+    float n001 = hash31(i + vec3(0, 0, 1));
+    float n101 = hash31(i + vec3(1, 0, 1));
+    float n011 = hash31(i + vec3(0, 1, 1));
+    float n111 = hash31(i + vec3(1, 1, 1));
+    return mix(mix(mix(n000, n100, u.x), mix(n010, n110, u.x), u.y),
+               mix(mix(n001, n101, u.x), mix(n011, n111, u.x), u.y), u.z);
+}
+
+float fbm3(vec3 p) {
+    float v = 0.;
+    float a = .5;
+    for(int i = 0; i < 4; i++) {
+        v += a * noise3(p);
+        p = p * 2.03 + vec3(17.7, 31.1, 11.3);
+        a *= .5;
+    }
+    return v;
+}
+
+vec3 texTri(sampler2D tex, vec3 p, float tileSize) {
+    vec2 uv = vec2(p.x + p.z * .37, p.y + p.z * .16) * max(tileSize, .001) * .035;
+    return texture(tex, uv).rgb;
+}
+
+vec3 texTree(sampler2D tex, vec3 p, float tileSize) {
+    vec2 uv = vec2(p.x + p.z * .31, (p.y + p.z * .09) * .08) * max(tileSize, .001) * .035;
+    return texture(tex, uv).rgb;
+}
+
+vec3 tintTexture(vec3 pigment, vec3 tex, float amount) {
+    float luma = dot(tex, vec3(.299, .587, .114));
+    vec3 procedural = pigment * (.88 + .16 * luma);
+    vec3 mapped = mix(tex, tex * (vec3(.72) + pigment * .32), .16);
+    return mix(procedural, mapped, clamp(amount, 0., 1.));
+}
+
+float voronoiEdge(vec2 p) {
+    vec2 g = floor(p);
+    vec2 f = fract(p);
+    float first = 8.;
+    float second = 8.;
+    for(int y = -1; y <= 1; y++) {
+        for(int x = -1; x <= 1; x++) {
+            vec2 o = vec2(float(x), float(y));
+            vec2 r = o + vec2(hash21(g + o), hash21(g + o + 19.7)) - f;
+            float d = dot(r, r);
+            if(d < first) {
+                second = first;
+                first = d;
+            } else if(d < second) {
+                second = d;
+            }
+        }
+    }
+    return sqrt(second) - sqrt(first);
+}
+
+vec2 groundMapUv(vec3 p) {
+    vec2 uv = p.xz * uGroundScale;
+    vec2 warp = vec2(fbm2(uv * 1.15 + 3.4), fbm2(uv * 1.15 + 37.2)) - .5;
+    float groundProc = clamp(uGroundWarpStrength, 0., 2.);
+    float mapStrength = clamp(uGroundImageStrength, 0., 1.);
+    return p.xz * uGroundImageScale + warp * groundProc * (.08 + .22 * mapStrength);
+}
+
+vec3 groundNormalFromMap(vec2 texUv, float strength) {
+    vec3 nm = texture(uGroundNormalTexture, texUv).rgb * 2. - 1.;
+    nm.xy *= mix(.35, 1.9, clamp(strength, 0., 2.) * .5);
+    nm.z = max(abs(nm.z), .18);
+    return normalize(vec3(nm.x, nm.z, -nm.y));
+}
+
+float groundSpecFromMap(vec2 texUv) {
+    vec3 spec = texture(uGroundSpecTexture, texUv).rgb;
+    return max(max(spec.r, spec.g), spec.b);
+}
+
+vec3 groundLite(vec3 p) {
+    vec2 uv = p.xz * uGroundScale;
+    vec2 warp = vec2(fbm2(uv * 1.15 + 3.4), fbm2(uv * 1.15 + 37.2)) - .5;
+    float groundProc = clamp(uGroundWarpStrength, 0., 2.);
+    float groundProc01 = clamp(groundProc, 0., 1.);
+    uv += warp * groundProc * (.10 + .30 * uGroundTextureStrength);
+
+    float broad = fbm2(uv * .42 + 11.7);
+    float mid = fbm2(uv * 1.9 + 41.3);
+    float fine = fbm2(uv * 5.6 + 7.4);
+    float dust = fbm2(uv * 7.5 + vec2(broad, mid) * 3.1);
+    float crack = 0.;
+
+    float mapStrength = clamp(uGroundImageStrength, 0., 1.);
+    vec2 texUv = groundMapUv(p);
+    vec3 texColor = texture(iChannel2, texUv).rgb;
+    float texLum = dot(texColor, vec3(.299, .587, .114));
+
+    vec3 material = mix(uGroundTint * (.50 + .28 * broad), uGroundAccentTint * (.28 + .44 * mid), .22 + .16 * dust);
+    vec3 proceduralRelief = material * mix(1., .72 + .22 * broad + .16 * fine, groundProc01);
+    vec3 texTint = mix(uGroundTint, uGroundAccentTint, .18);
+    vec3 mappedGround = mix(texColor, texColor * (texTint + vec3(.34)), .18);
+    mappedGround *= mix(1., .985 + .02 * fine + .015 * broad + .025 * texLum, groundProc01);
+    material = mix(proceduralRelief, mappedGround, clamp(.88 + mapStrength * .10, 0., .99));
+    material += uGroundAccentTint * crack * uGroundCrackStrength * .42;
+    if(uGroundFakeBump > .5) {
+        float relief = smoothstep(.20, .82, abs(texLum - dust) + crack * .28 + fine * .20);
+        material *= mix(1., mix(.92, 1.12, relief), groundProc01);
+        material += uGroundAccentTint * relief * .014 * groundProc01;
+    }
+    return max(material, vec3(0.));
+}
+
+vec3 blockMorphDomain(vec3 q) {
+    float amount = clamp(uBlockMorphStrength, 0., 1.) * clamp(uBlockMorphEnabled, 0., 1.);
+    if(amount <= .001) return q;
+    float t = uBlockMorphPhase;
+    vec3 drift = vec3(
+        sin(q.y * .032 + q.z * .017 + t * 1.31),
+        sin(q.z * .026 + q.x * .021 + t * 1.07 + 2.1),
+        sin(q.x * .029 + q.y * .019 - t * 1.19 + 4.2)
+    );
+    drift += .45 * sin(q.yzx * .052 + vec3(1.7, 3.4, 5.1) + t * vec3(.73, .91, .61));
+    return q + drift * amount * 7.5;
+}
+
+float recursiveLiteSdf(vec3 q) {
+    q = blockMorphDomain(q);
+    vec3 p = q;
+    float s = 0.;
+    float c = 2.5e2;
+    for(int n = 0; n < 18; n++) {
+        if(c <= uFractalMin) break;
+        p = q;
+        p.xz *= mat2(cos(c + vec4(0,33,11,0)));
+        p = abs(fract(p/c)*c - c/2.) - c*.15;
+        s = max(s, min(p.x, min(p.y, p.z)));
+        c *= uFractalDecay;
+    }
+    float opening = mix(-1e4, 8.*uRecursiveOpening - abs(q.x), smoothstep(.001, .02, uRecursiveOpening));
+    return max(uSurfaceFeedback * s, opening);
+}
+
+float liteBox(vec3 p, vec3 b) {
+    vec3 q = abs(p) - b;
+    return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.);
+}
+
+float liteCapsule(vec3 p, vec3 a, vec3 b, float ra, float rb) {
+    vec3 pa = p - a;
+    vec3 ba = b - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1.0e-5), 0., 1.);
+    return length(pa - ba*h) - mix(ra, rb, h);
+}
+
+float liteEllipsoid(vec3 p, vec3 r) {
+    return (length(p / r) - 1.) * min(r.x, min(r.y, r.z));
+}
+
+vec4 liteClusterProfile(vec2 pos, float clusterSize, float seedOffset) {
+    vec2 cell = floor(pos / clusterSize);
+    vec2 jitter = vec2(hash21(cell + seedOffset), hash21(cell + seedOffset + 19.7)) - .5;
+    vec2 center = (cell + .5 + jitter * .58) * clusterSize;
+    vec2 offset = pos - center;
+    float radius = clusterSize * mix(.28, .54, hash21(cell + seedOffset + 41.2));
+    float angle = atan(offset.y, offset.x);
+    float outline = .92
+        + .16 * sin(angle * (2. + floor(hash21(cell + seedOffset + 62.1) * 4.)) + hash21(cell + seedOffset + 82.7) * 6.2831853)
+        + .10 * sin(angle * (5. + floor(hash21(cell + seedOffset + 91.4) * 3.)) + 1.9);
+    float distance = length(offset) / max(radius * outline, .001);
+    float clump = 1. - smoothstep(.45, 1.12, distance);
+    float core = 1. - smoothstep(.05, .62, distance);
+    return vec4(clump, core, hash21(cell + seedOffset + 7.3), hash21(cell + seedOffset + 11.9));
+}
+
+float liteRubbleSdf(vec3 p) {
+    if(uHybridSolidAmount <= .001) return 1e4;
+    float amount = clamp(uHybridSolidAmount, 0., 1.);
+    float spacing = mix(3.6, 2.15, amount);
+    vec2 cell = floor(p.xz / spacing);
+    vec2 local = (fract(p.xz / spacing) - .5) * spacing;
+    vec2 jitter = vec2(hash21(cell + 3.1), hash21(cell + 11.7)) - .5;
+    local -= jitter * spacing * .72;
+    vec2 center = (cell + .5) * spacing + jitter * spacing * .72;
+
+    vec4 cluster = liteClusterProfile(center, mix(26., 17., amount), 11.4 + uHybridSolidSeed * .03);
+    float roadHalfWidth = 5.5 + uRecursiveOpening * 4.9;
+    float sideGate = smoothstep(roadHalfWidth + .8, roadHalfWidth + 9., abs(center.x));
+    sideGate *= 1. - smoothstep(roadHalfWidth + 118., roadHalfWidth + 184., abs(center.x));
+    float rank = hash21(cell + 131.6 + uHybridSolidSeed * .11);
+    float liveChance = (mix(.03, .10, amount) + pow(cluster.x, .70) * mix(.78, 1.10, amount)) * sideGate;
+    float live = step(rank, liveChance);
+
+    float clusterScale = clamp(mix(.30, 1.35, pow(cluster.x, .62)) + cluster.y * .74 + pow(hash21(cell + 47.2), 2.4) * .45, .18, 2.25);
+    float halfH = mix(.18, .92, pow(hash21(cell + 61.2), .72)) * clusterScale;
+    float longSide = mix(.80, 3.45, pow(hash21(cell + 72.9), 1.05)) * clusterScale;
+    float shortSide = mix(.34, 1.22, pow(hash21(cell + 91.4), 1.22)) * clusterScale;
+    float swapAxis = step(.5, hash21(cell + 109.6));
+    float w = mix(longSide, shortSide, swapAxis);
+    float z = mix(shortSide, longSide, swapAxis);
+    float pileLift = pow(cluster.x, 2.1) * mix(0., .84, rank) * clusterScale;
+    float angle = (hash21(cell + 45.6) - .5) * 6.2831853;
+    float ca = cos(angle);
+    float sa = sin(angle);
+    vec2 rotated = mat2(ca, sa, -sa, ca) * local;
+    vec3 q = vec3(rotated.x, p.y + 6. - (pileLift + halfH), rotated.y);
+    float base = liteBox(q, vec3(w, halfH, z));
+    vec3 biteOffset = vec3((hash21(cell + 39.7) - .5) * w * .72, halfH*.55, (hash21(cell + 57.3) - .5) * z * .72);
+    float bite = liteBox(q - biteOffset, vec3(w*.32, halfH*.48, z*.32));
+    return mix(1e4, max(base, -bite), live);
+}
+
+vec2 liteTreeScene(vec3 p) {
+    if(uForestTrees <= .001) return vec2(1e4, 0.);
+    float treeAmount = min(uForestTrees * .75, .65);
+    float spacing = mix(22., 10., clamp(treeAmount, 0., 1.)) / max(.55, uForestScale);
+    vec2 cell = floor(p.xz / spacing);
+    vec2 local = (fract(p.xz / spacing) - .5) * spacing;
+    vec2 jitter = vec2(hash21(cell + uForestSeed + 7.1), hash21(cell + uForestSeed + 19.7)) - .5;
+    local -= jitter * spacing * .62;
+    vec2 treeCenter = (cell + .5) * spacing + jitter * spacing * .62;
+
+    vec4 cluster = liteClusterProfile(treeCenter, mix(58., 30., clamp(treeAmount, 0., 1.)) / max(.55, uForestScale), 77.2 + uForestSeed * .07);
+    float roadHalfWidth = 5.5 + uRecursiveOpening * 4.9;
+    float sideGate = smoothstep(roadHalfWidth, roadHalfWidth + 10., abs(treeCenter.x));
+    sideGate *= 1. - smoothstep(roadHalfWidth + 128., roadHalfWidth + 196., abs(treeCenter.x));
+    float seed = hash21(cell + floor(uForestSeed) * .37 + 41.2);
+    float sizeRank = hash21(cell + uForestSeed * .19 + 205.4);
+    float liveChance = (mix(.06, .30, clamp(treeAmount, 0., 1.)) + pow(cluster.x, .78) * .92) * smoothstep(.22, .54, cluster.x + cluster.y) * sideGate;
+    float live = step(seed, liveChance);
+    if(live < .5) return vec2(1e4, 0.);
+
+    float clusterScale = clamp(mix(.22, 1.08, pow(cluster.x, .58)) + cluster.y * .88 + pow(sizeRank, 1.6) * .32, .18, 1.95);
+    float h = mix(9., 46., pow(sizeRank, .58)) * mix(.82, 1.20, uForestScale) * clusterScale;
+    float y = p.y + 6.;
+    vec3 q = vec3(local.x, y, local.y);
+    float baseRadius = mix(.42, 1.28, seed) * mix(.64, 1.18, clusterScale);
+    vec3 base = vec3(0.);
+    vec3 bend1 = vec3((hash21(cell + 11.2) - .5) * h * .08, h*.28, (hash21(cell + 13.8) - .5) * h * .08);
+    vec3 bend2 = vec3((hash21(cell + 17.6) - .5) * h * .16, h*.63, (hash21(cell + 22.4) - .5) * h * .16);
+    vec3 top = vec3((hash21(cell + 29.1) - .5) * h * .24, h, (hash21(cell + 34.7) - .5) * h * .24);
+    float treeAbstractLevel = clamp(uTreeAbstractness, 0., 5.);
+    float treeAbstractBlend = smoothstep(0., 2., treeAbstractLevel);
+    float treeAbstractExtra = max(treeAbstractLevel - 1., 0.);
+    float treeMorph = clamp(uTreeMorphEnabled, 0., 1.) * clamp(uTreeMorphStrength, 0., 1.) * (.12 + .30 * min(treeAbstractLevel, 1.));
+    float morphTime = uTreeMorphPhase * mix(.65, 1.75, hash21(cell + 301.6)) + seed * 6.2831853;
+    bend1.xz += vec2(sin(morphTime + .7), cos(morphTime * .83 + 1.4)) * h * .035 * treeMorph;
+    bend2.xz += vec2(sin(morphTime * 1.17 + 2.1), cos(morphTime * .91 + 3.2)) * h * .060 * treeMorph;
+    top.xz += vec2(sin(morphTime * .77 + 4.0), cos(morphTime * 1.09 + 5.1)) * h * .085 * treeMorph;
+
+    float tree = liteCapsule(q, base, bend1, baseRadius, baseRadius*.74);
+    tree = min(tree, liteCapsule(q, bend1, bend2, baseRadius*.74, baseRadius*.45));
+    tree = min(tree, liteCapsule(q, bend2, top, baseRadius*.45, baseRadius*.14));
+
+    float branchCount = 3. + floor(hash21(cell + 57.4) * 4.);
+    for(int bi = 0; bi < 6; bi++) {
+        float fi = float(bi);
+        float enabled = 1. - step(branchCount, fi + .5);
+        float bSeed = hash21(cell + vec2(fi*13.7 + 5.1, fi*29.3 + 17.4) + uForestSeed);
+        float level = mix(.22, .84, hash21(cell + vec2(fi*9.3 + 2.7, fi*17.1 + 8.6)));
+        vec3 attach = mix(base, top, level);
+        attach.xz += vec2(sin(level * 4.2 + seed * 5.1), cos(level * 3.7 + seed * 6.4)) * h * .035;
+        float angle = fi * 2.399963 + seed * 6.283185 + bSeed * 1.7;
+        float branchLen = h * mix(.13, .36, bSeed);
+        vec3 branchDir = normalize(vec3(cos(angle) * mix(.58, 1.12, bSeed), mix(.18, .72, hash21(cell + fi + 71.2)), sin(angle) * mix(.58, 1.12, bSeed)));
+        vec3 branchEnd = attach + branchDir * branchLen;
+        tree = min(tree, mix(1e4, liteCapsule(q, attach, branchEnd, baseRadius*mix(.20, .42, bSeed), baseRadius*mix(.06, .15, bSeed)), enabled));
+        float splitSeed = hash21(cell + vec2(fi*31.7 + 19.2, fi*7.9 + 41.3));
+        vec3 sideDir = normalize(vec3(cos(angle + mix(-1.1, 1.1, splitSeed)), mix(.10, .58, splitSeed), sin(angle + mix(-1.1, 1.1, splitSeed))));
+        vec3 splitStart = mix(attach, branchEnd, mix(.48, .72, splitSeed));
+        vec3 splitEnd = splitStart + sideDir * branchLen * mix(.38, .72, splitSeed);
+        tree = min(tree, mix(1e4, liteCapsule(q, splitStart, splitEnd, baseRadius*.14, baseRadius*.04), enabled));
+    }
+    vec3 aq = q;
+    float habit = hash21(cell + uForestSeed * .73 + 83.1);
+    float twist = (q.y / max(h, .001)) * mix(.8, 4.2, habit) * (1. + treeAbstractExtra * .80) + seed * 6.2831853;
+    aq.xz *= mat2(cos(twist), sin(twist), -sin(twist), cos(twist));
+    float abstractTree = liteCapsule(aq, base, top, baseRadius*1.38, baseRadius*.25);
+    float lobePulse = sin(q.y*.18 + seed*9.0) * sin(atan(aq.z, aq.x) * mix(2.5, 6.0, habit) + seed*5.0);
+    abstractTree -= lobePulse * baseRadius * treeAbstractBlend * (.28 + treeAbstractExtra * .35);
+    float ribAngle = atan(aq.z, aq.x);
+    abstractTree += sin(ribAngle * (3. + floor(seed * 6.)) + q.y * .22 + seed * 9.) * baseRadius * (.055 + treeAbstractExtra * .070);
+    return vec2(mix(tree, min(abstractTree, tree), treeAbstractBlend), 4.);
+}
+
+float dendriteLiteSdf(vec3 p) {
+    float amount = clamp(uTendrilAmount, 0., 1.6);
+    if(amount <= .001) return 1e4;
+
+    float roadHalfWidth = 5.5 + uRecursiveOpening * 4.9;
+    float forward = smoothstep(uRootDepthStart - 44., uRootDepthStart + 10., p.z)
+                  * (1. - smoothstep(uRootDepthEnd + 15., uRootDepthEnd + 135., p.z));
+    float sideRegion = smoothstep(roadHalfWidth - 2., roadHalfWidth + 9., abs(p.x))
+                     * (1. - smoothstep(roadHalfWidth + uRootWidth * 1.55, roadHalfWidth + uRootWidth * 2.35, abs(p.x)));
+    float heightGate = smoothstep(-8.2, -4.8, p.y) * (1. - smoothstep(uRootHeight + 36., uRootHeight + 86., p.y + 6.));
+    float region = forward * sideRegion * heightGate;
+    if(region <= .001) return 1e4;
+
+    float spacing = mix(13., 6.2, clamp(amount, 0., 1.)) / max(.55, uRootScale);
+    vec2 baseCell = floor(p.xz / spacing);
+    float best = 1e4;
+    for(int iz = -1; iz <= 1; iz++) {
+        for(int ix = -1; ix <= 1; ix++) {
+            vec2 cell = baseCell + vec2(float(ix), float(iz));
+            vec2 jitter = vec2(hash21(cell + 12.1), hash21(cell + 54.7)) - .5;
+            vec2 center = (cell + .5 + jitter * .88) * spacing;
+            vec4 cluster = liteClusterProfile(center, mix(66., 30., clamp(amount, 0., 1.)) / max(.65, uRootScale), 153.7 + uForestSeed * .05);
+            float centerSide = smoothstep(roadHalfWidth - 1., roadHalfWidth + 18., abs(center.x))
+                             * (1. - smoothstep(roadHalfWidth + uRootWidth * 1.62, roadHalfWidth + uRootWidth * 2.55, abs(center.x)));
+            float centerDepth = smoothstep(uRootDepthStart - 34., uRootDepthStart + 24., center.y)
+                              * (1. - smoothstep(uRootDepthEnd + 24., uRootDepthEnd + 150., center.y));
+            float seed = hash21(cell + uForestSeed * .17 + uHybridSolidSeed * .11);
+            float liveChance = (mix(.24, .48, amount) + pow(cluster.x, .50) * mix(.76, 1.22, amount)) * centerSide * centerDepth * .15;
+            float live = step(seed, liveChance);
+            float dendriteMorph = clamp(uDendriteMorphEnabled, 0., 1.) * clamp(uDendriteMorphStrength, 0., 1.);
+            float veinAbstract = clamp(uDendriteAbstractness, 0., 5.);
+            float veinAbstractNorm = clamp(veinAbstract / 5., 0., 1.);
+            float veinTime = seed * 6.2831853 + uDendriteMorphPhase * mix(.65, 1.85, hash21(cell + 303.7)) * dendriteMorph;
+
+            float angle = seed * 6.2831853 + hash21(cell + 91.3) * 1.7;
+            float ca = cos(angle);
+            float sa = sin(angle);
+            vec3 q = p - vec3(center.x, -6., center.y);
+            q.xz = mat2(ca, sa, -sa, ca) * q.xz;
+            float curlSeed = hash21(cell + 228.6);
+            float curlProfile = mix(.12, mix(.62, 1.85, hash21(cell + 241.9)), smoothstep(.28, .95, curlSeed));
+            float curlAmount = mix(.08, curlProfile, clamp(uDendriteCurl, 0., 2.));
+            curlAmount *= mix(1., 1.35 + .35 * sin(veinTime * .73), dendriteMorph);
+            float curlFreq = mix(.55, 2.15, hash21(cell + 255.2));
+            q.x += sin(q.y * .21 * curlFreq + q.z * .075 + seed * 6.1 + veinTime*.42) * spacing * .105 * curlAmount;
+            q.z += sin(q.y * .18 * curlFreq - q.x * .064 + seed * 4.3 - veinTime*.36) * spacing * .095 * curlAmount;
+
+            float clusterScale = clamp(mix(.44, 1.86, pow(cluster.x, .55)) + cluster.y * 1.08 + pow(hash21(cell + 66.4), 2.2) * .54, .48, 3.0);
+            float height = mix(18., 62., hash21(cell + 33.3)) * mix(1.0, 1.85, uRootScale) * clusterScale * .67;
+            float span = spacing * mix(1.25, 3.05, hash21(cell + 47.9)) * clusterScale * .88;
+            float radius = mix(.060, .190, clamp(uTendrilSolid, 0., 1.)) * mix(.92, 1.34, amount) * mix(.72, 1.32, hash21(cell + 66.4));
+            radius *= .56 * mix(1.36, .70, smoothstep(18., 180., uRootSharpness)) * mix(.86, 1.45, clamp(uRootTrunkStrength, 0., 1.4));
+            radius *= mix(1., 1.9, veinAbstractNorm);
+
+            vec3 p0 = vec3(-span*.54, 0., -span*.16);
+            vec3 p1 = vec3(-span*.34 + sin(seed*7.1)*span*.14*curlAmount, height*.18, sin(seed*5.3)*span*.32*curlAmount);
+            vec3 p2 = vec3(-span*.10 + sin(seed*9.2+1.4)*span*.19*curlAmount, height*.39, cos(seed*4.7)*span*.37*curlAmount);
+            vec3 p3 = vec3( span*.15 + sin(seed*6.8+2.1)*span*.18*curlAmount, height*.60, sin(seed*8.1+3.2)*span*.34*curlAmount);
+            vec3 p4 = vec3( span*.38 + cos(seed*5.9)*span*.16*curlAmount, height*.78, cos(seed*9.4)*span*.26*curlAmount);
+            vec3 p5 = vec3( span*.58, height, (span*.14 + sin(seed*7.9)*span*.20) * curlAmount);
+            vec2 morphWave = vec2(sin(veinTime), cos(veinTime * .87 + 1.6)) * span * .055 * dendriteMorph;
+            p1.xz += morphWave * .55;
+            p2.xz += vec2(morphWave.y, -morphWave.x) * .85;
+            p3.xz -= morphWave * .70;
+            p4.xz += vec2(-morphWave.y, morphWave.x) * .65;
+            p5.xz += morphWave * .35;
+            float d = liteCapsule(q, p0, p1, radius, radius*.88);
+            d = min(d, liteCapsule(q, p1, p2, radius*.88, radius*.72));
+            d = min(d, liteCapsule(q, p2, p3, radius*.72, radius*.54));
+            d = min(d, liteCapsule(q, p3, p4, radius*.54, radius*.36));
+            d = min(d, liteCapsule(q, p4, p5, radius*.36, radius*.16));
+
+            float abstractPulse = sin(q.y*.13 + q.x*.041 + veinTime*.33) * sin(q.z*.071 - veinTime*.27 + seed*4.1);
+            float sidePulse = sin(atan(q.z - p2.z, q.x - p2.x) * mix(2.5, 6.5, seed) + q.y*.18 + seed*9.0);
+            d -= (abstractPulse*.28 + sidePulse*.16) * radius * mix(0., 11.0, veinAbstractNorm);
+
+            for(int bi = 0; bi < 7; bi++) {
+                float fi = float(bi);
+                float branchSeed = hash21(cell + vec2(fi*17.3 + 3.1, fi*31.7 + 8.4));
+                float branchLive = step(mix(.24, .06, smoothstep(1.05, 3.2, uRootFractalStep)), branchSeed);
+                float level = mix(.10, .92, hash21(cell + vec2(fi*11.7 + 2.6, fi*19.1 + 5.9)));
+                vec3 attach = mix(p0, p5, level);
+                attach += vec3(sin(level*10. + seed*5.) * span*.10, sin(level*6. + seed) * height*.045, cos(level*8. + seed*4.) * span*.095);
+                float ba = fi * 2.399963 + angle + branchSeed * 2.4;
+                float bl = span * mix(.28, .78, branchSeed);
+                vec3 dir = normalize(vec3(cos(ba), mix(.03, .42, hash21(cell + fi + 114.2)), sin(ba)));
+                vec3 mid = attach + dir * bl * mix(.36, .58, hash21(cell + fi + 147.2));
+                mid.xz += vec2(sin(branchSeed*8. + fi), cos(branchSeed*6. + fi)) * span * .12 * curlAmount;
+                vec3 end = attach + dir * bl;
+                end.xz += vec2(cos(branchSeed*9.1), sin(branchSeed*7.4)) * span * .13 * curlAmount;
+                float br = radius * mix(.12, .34, branchSeed);
+                d = min(d, mix(1e4, liteCapsule(q, attach, mid, br, br*.52), branchLive));
+                d = min(d, mix(1e4, liteCapsule(q, mid, end, br*.52, br*.15), branchLive));
+
+                float splitSeed = hash21(cell + vec2(fi*41.3 + 12.5, fi*7.9 + 27.1));
+                vec3 splitStart = mix(mid, end, mix(.32, .76, splitSeed));
+                vec3 splitDir = normalize(vec3(cos(ba + mix(-1.65, 1.65, splitSeed)), mix(.02, .24, splitSeed), sin(ba + mix(-1.65, 1.65, splitSeed))));
+                vec3 splitEnd = splitStart + splitDir * bl * mix(.22, .56, splitSeed);
+                d = min(d, mix(1e4, liteCapsule(q, splitStart, splitEnd, radius*.075, radius*.025), branchLive));
+            }
+
+            best = min(best, mix(1e4, d, live));
+        }
+    }
+    return best + (1. - region) * 8.;
+}
+
+vec3 skyLite(vec3 ro, vec3 rd) {
+    float horizon = smoothstep(-.15, .52, rd.y);
+    float noStars = 1. - step(.001, uForestStars);
+    float tintPick = fract(uForestSeed * .013);
+    vec3 twilightTint = vec3(.12, .10, .18);
+    if(tintPick > .33) twilightTint = vec3(.09, .12, .20);
+    if(tintPick > .66) twilightTint = vec3(.20, .12, .075);
+    float horizonGlow = pow(1. - smoothstep(-.24, .96, rd.y), 1.08);
+    float horizonLine = exp(-abs(rd.y) * 4.2);
+    vec3 top = mix(vec3(.030, .034, .044), vec3(.070, .072, .080) + twilightTint * .42, noStars);
+    vec3 horizonColor = mix(vec3(.090, .088, .080) + uGroundTint * .26 + uStructureTint * .16 + uGroundAccentTint * .070,
+                            vec3(.145, .140, .132) + twilightTint * .74 + uStructureTint * .050,
+                            noStars);
+    vec3 sky = mix(top, horizonColor, horizonGlow) + horizonColor * horizonLine * .26;
+    if(uForestStars > .001) {
+        vec2 sphere = vec2(atan(rd.z, rd.x) * .1591549, asin(clamp(rd.y, -1., 1.)) * .3183099);
+        sphere += vec2(uForestSeed * .013, uForestSeed * .021);
+        vec3 stars = clamp(vec3(1.25, 1.05, .82) * pow(noise2(sphere * 145.), 145.) * 48., 0., 1.);
+        stars += clamp(vec3(.85, 1.05, 1.35) * pow(noise2(sphere * 220. + 31.7), 260.) * 38., 0., 1.);
+        sky += stars * horizon * uForestStars * 1.7;
+    }
+    if(uForestClouds > .001) {
+        float density = 0.;
+        for(int i = 0; i < 14; i++) {
+            float fi = float(i);
+            vec3 cp = ro + rd * (70. + fi * 26.);
+            float band = smoothstep(10., 46., cp.y) * (1. - smoothstep(122., 205., cp.y));
+            vec3 drift = vec3(uTemporalPhase * .075, uTemporalPhase * .011, -uTemporalPhase * .05);
+            float broad = fbm3(cp * vec3(.006, .011, .006) + drift + uForestSeed * .021);
+            float fine = fbm3(cp * vec3(.014, .020, .014) + drift * 1.5 + 13.4);
+            float breakup = fbm3(cp * vec3(.026, .034, .026) - drift * .65 + 44.4);
+            float puff = smoothstep(.42, .70, broad * .82 + fine * .30) * smoothstep(.14, .72, breakup) * band;
+            density += puff * .38 * (1. - density);
+        }
+        vec3 cloud = mix(vec3(.13, .15, .14), uGroundTint*.42 + vec3(.30), .48);
+        sky += cloud * smoothstep(.045, .32, density) * horizon * uForestClouds * 1.28;
+    }
+    return sky;
+}
+
+vec2 liteHybridScene(vec3 p) {
+    float ground = p.y + 6.;
+    float recursive = recursiveLiteSdf(p);
+    float rubble = liteRubbleSdf(p);
+    float dendrite = dendriteLiteSdf(p);
+    vec2 tree = liteTreeScene(p);
+    float treeKeepout = mix(.55, 1.25, clamp(uForestTrees, 0., 1.));
+    if(tree.x < treeKeepout) {
+        recursive = max(recursive, tree.x);
+        rubble = max(rubble, tree.x);
+    }
+    vec2 best = vec2(ground, 1.);
+    if(recursive < best.x) best = vec2(recursive, 3.);
+    if(rubble < best.x) best = vec2(rubble, 6.);
+    if(dendrite < best.x) best = vec2(dendrite, 7.);
+    if(tree.x < best.x) best = tree;
+    if(tree.x < treeKeepout) best = tree;
+    return best;
+}
+
+vec3 liteHybridNormal(vec3 p) {
+    vec2 e = vec2(.045, 0.);
+    return normalize(vec3(
+        liteHybridScene(p + e.xyy).x - liteHybridScene(p - e.xyy).x,
+        liteHybridScene(p + e.yxy).x - liteHybridScene(p - e.yxy).x,
+        liteHybridScene(p + e.yyx).x - liteHybridScene(p - e.yyx).x
+    ));
+}
+
+vec3 liteHybridMaterial(vec3 p, float materialId) {
+    if(materialId < 1.5) {
+        return clamp(groundLite(p) * .86, 0., 1.18);
+    }
+    if(materialId > 3.5 && materialId < 4.5) {
+        float bark = .78 + .12 * fbm3(p * vec3(.18, .07, .18) + uForestSeed * .02);
+        float height = smoothstep(-4., 46., p.y + 6.);
+        vec3 wood = mix(uRootTint * .48 + vec3(.055, .042, .030), uCanopyTint * .28 + uRootAccentTint * .25, bark * (.72 + .28 * height));
+        return clamp(tintTexture(wood, texTree(uTreeTexture, p, uTreeTextureScale), uTreeImageStrength), 0., 1.15);
+    }
+    if(materialId > 5.5) {
+        if(materialId > 6.5) {
+            vec3 tex = texTri(uRootTexture, p, uRootTextureScale);
+            float texLum = dot(tex, vec3(.299, .587, .114));
+            float fiber = smoothstep(.12, .86, texLum);
+            vec3 base = mix(uRootTint * .42 + vec3(.035, .032, .030), uRootAccentTint * .62 + uCanopyTint * .18, fiber);
+            vec3 mapped = tintTexture(base, tex, max(.92, uRootImageStrength));
+            return clamp(mapped * (.62 + .56 * fiber) * uRootBrightness, vec3(.015), vec3(1.12));
+        }
+        vec3 tex = texTri(uDebrisTexture, p, uDebrisTextureScale);
+        float texLum = dot(tex, vec3(.299, .587, .114));
+        vec3 earth = mix(vec3(.30, .285, .255), vec3(.70, .66, .58), smoothstep(.18, .86, texLum));
+        vec3 rubble = mix(tex, tex * earth, .46);
+        rubble = mix(rubble, earth * (.72 + .56 * texLum), .20);
+        return clamp(rubble, vec3(.025), vec3(.92));
+    }
+    float grain = .94 + .08 * fbm2(p.xz * .022 + vec2(p.y * .012, p.y * .018));
+    float oxidation = smoothstep(.32, .86, fbm3(p * vec3(.028, .041, .028) + 17.4));
+    float mineralBand = smoothstep(.18, .84, .5 + .5 * sin(p.y * .11 + fbm2(p.xz * .017) * 7.));
+    vec3 pigment = mix(uBlockTint, uBlockAccentTint, oxidation);
+    pigment = mix(pigment, mix(uStructureTint, uBlockAccentTint, .62), mineralBand * .34);
+    pigment = tintTexture(pigment, texTri(uBlockTexture, p, uBlockTextureScale), uBlockImageStrength);
+    return clamp(pigment * uBlockColorStrength * grain * 1.16, 0., 1.45);
+}
+
+vec4 traceLiteHybridSurface(vec3 ro, vec3 rd) {
+    float t = .2;
+    float materialId = 0.;
+    bool hit = false;
+    for(int j = 0; j < 78; j++) {
+        if(t > 340.) break;
+        vec2 scene = liteHybridScene(ro + rd * t);
+        if(scene.x < .060) {
+            materialId = scene.y;
+            hit = true;
+            break;
+        }
+        t += max(scene.x * .58, .024);
+    }
+    if(!hit) return vec4(0.);
+
+    vec3 p = ro + rd * t;
+    vec3 n = liteHybridNormal(p);
+    vec3 lightDir = normalize(vec3(.42, .78, .34));
+    if(materialId < 1.5) lightDir = normalize(mix(lightDir, normalize(vec3(-.78, .34, .52)), .72));
+    vec2 groundUv = groundMapUv(p);
+    if(materialId < 1.5 && uGroundUseNormalMap > .5) {
+        n = normalize(mix(n, groundNormalFromMap(groundUv, uGroundNormalStrength), clamp(.30 + .40 * uGroundNormalStrength, 0., .95)));
+    }
+    vec3 viewDir = normalize(-rd);
+    vec3 headLightDir = normalize(viewDir + vec3(0., .10, 0.));
+    float diffuse = max(dot(n, lightDir), 0.);
+    float headDiffuse = max(dot(n, headLightDir), 0.);
+    float hemi = .34 + .38 * max(n.y, 0.);
+    float rim = pow(max(1. - max(dot(n, -rd), 0.), 0.), 2.2);
+    float drama = clamp(uLightingDrama, 0., 1.);
+    float ambientScale = mix(.76, 0., drama);
+    float keyScale = mix(.90, .45, drama);
+    float headScale = mix(.18, 2.65, drama);
+    vec3 material = liteHybridMaterial(p, materialId);
+    vec3 color = material * (hemi * ambientScale + diffuse * .82 * keyScale + headDiffuse * headScale);
+    if(materialId < 1.5 && uGroundUseSpecMap > .5) {
+        float specMap = smoothstep(.025, .72, groundSpecFromMap(groundUv));
+        vec3 fixedHalf = normalize(lightDir + viewDir);
+        float fixedSpec = pow(max(dot(n, fixedHalf), 0.), mix(8., 30., specMap));
+        float headSpec = pow(max(dot(reflect(-headLightDir, n), viewDir), 0.), mix(2.8, 12., specMap));
+        float wetGrazing = pow(max(1. - dot(n, viewDir), 0.), 1.7) * (.18 + .82 * specMap);
+        float spec = (fixedSpec * mix(.55, .25, drama) + headSpec * mix(3.2, 10.5, drama) + wetGrazing * mix(.62, 1.28, drama)) * (.18 + .82 * specMap);
+        color += mix(vec3(.34), uGroundAccentTint + vec3(.22), .34) * spec * uGroundSpecStrength * mix(1.7, 2.9, drama);
+    }
+    if(materialId > 2.5) color += material * .22;
+    color += uGroundAccentTint * rim * .13;
+
+    float fogAmount = clamp(uFogStrength, 0., 4.);
+    float horizonFog = 1. - smoothstep(.02, .62, rd.y);
+    float lowAir = 1. - smoothstep(8., 92., p.y + 6.);
+    float fogNoise = .78 + .30 * fbm2(p.xz * .014 + vec2(uForestSeed * .021, uTemporalPhase * .018));
+    float valleyFog = clamp((.18 + .82 * horizonFog) * (.22 + .78 * lowAir) * fogNoise, 0., 1.);
+    float visibility = exp(-(t * t) * (.000005 + .000017 * valleyFog) * fogAmount);
+    vec3 liteSkyFog = skyLite(ro, rd);
+    vec3 fogColor = mix(vec3(.30, .31, .30) + uGroundTint * .08, liteSkyFog * .56 + vec3(.22) + uGroundTint * .10, horizonFog * .62);
+    float keepFloor = max(visibility, .10 + .10 * (1. - valleyFog));
+    float keepSolid = max(visibility, .34 + .22 * (1. - lowAir));
+    float fogKeep = materialId < 1.5 ? keepFloor : keepSolid;
+    color = mix(fogColor, color, fogKeep);
+    float alpha = materialId < 1.5 ? .94 : .96;
+    alpha *= mix(.48, 1., 1. - smoothstep(120., 330., t));
+    return vec4(color, alpha);
+}
+
+void SetCamera(vec2 uv, out vec3 ro, out vec3 rd) {
+    ro = load(POSITION).xyz;
+    vec2 m = load(VMOUSE).xy;
+    m.x = -m.x;
+    m *= 3.;
+
+    float fov = uFov;
+    float aspect = iResolution.x / iResolution.y;
+    float screenSize = (1.0 / (tan(((180.-fov)* (3.1415926 / 180.0)) / 2.0)));
+    rd = normalize(vec3(uv*screenSize, 1./aspect));
+    mat3 rotX = mat3(1.0, 0.0, 0.0, 0.0, cos(m.y), sin(m.y), 0.0, -sin(m.y), cos(m.y));
+    mat3 rotY = mat3(cos(m.x), 0.0, -sin(m.x), 0.0, 1.0, 0.0, sin(m.x), 0.0, cos(m.x));
+    rd = (rotY * rotX) * rd;
+}
+
+void mainImage(out vec4 o, vec2 u) {
+    vec3 ro, rd;
+    vec3 r = iResolution;
+    u = u/r.xy * 2. - 1.;
+    u.y *= r.y/r.x;
+    SetCamera(u, ro, rd);
+
+    o = vec4(tanh(skyLite(ro, rd) * .42), 0.);
+    vec4 hybrid = traceLiteHybridSurface(ro, rd);
+    o.rgb = mix(o.rgb, hybrid.rgb, hybrid.a);
+    o.w = hybrid.a;
+}
+`;
+
+      const imageSource = String.raw`
+/*
+    Raymarch in Buffer A, Image is all @Shane from here:
+    https://www.shadertoy.com/view/XsKGRW
+
+    I tweaked a couple things, so please see Shane's for reference.
+
+*/
+
+const float SAMPLES = 16.;
+float hash( vec2 p ){ return fract(sin(dot(p, vec2(41, 289)))*45758.5453); }
+vec2 hash2(vec2 p){ return vec2(hash(p), hash(p + 17.23)); }
+float hash1(float n){ return fract(cos(n)*41415.92653); }
+
+float forestNoise(vec2 x) {
+    vec2 p = floor(x);
+    vec2 f = smoothstep(0., 1., fract(x));
+    float n = p.x + p.y*57.;
+    return mix(mix(hash1(n), hash1(n + 1.), f.x),
+               mix(hash1(n + 57.), hash1(n + 58.), f.x), f.y);
+}
+
+float forestNoise(vec3 x) {
+    vec3 p = floor(x);
+    vec3 f = smoothstep(0., 1., fract(x));
+    float n = p.x + p.y*57. + 113.*p.z;
+    return mix(mix(mix(hash1(n), hash1(n + 1.), f.x),
+                   mix(hash1(n + 57.), hash1(n + 58.), f.x), f.y),
+               mix(mix(hash1(n + 113.), hash1(n + 114.), f.x),
+                   mix(hash1(n + 170.), hash1(n + 171.), f.x), f.y), f.z);
+}
+
+const mat3 forestM = mat3(0.00, 1.60, 1.20, -1.60, 0.72, -0.96, -1.20, -0.96, 1.28);
+
+float forestFbm(vec3 p) {
+    float f = .5*forestNoise(p); p = forestM*p*1.2;
+    f += .25*forestNoise(p); p = forestM*p*1.3;
+    f += .1666*forestNoise(p); p = forestM*p*1.4;
+    f += .0834*forestNoise(p);
+    return f;
+}
+
+float forestBranch(float ang, vec2 uv, float len, float th, float sharpness) {
+    float x = sin(ang*6.2831853);
+    float y = cos(ang*6.2831853);
+    float along = y*uv.x - x*uv.y;
+    if(along < 0. || along > len) return 1.;
+    float across = x*uv.x + y*uv.y;
+    float taper = pow(1. - along/len, .25)*th + (1. - along/len)*.01;
+    float bark = forestNoise(vec2(along/len*17. + uForestSeed*.13, th*51.))*.13
+               + forestNoise(vec2(along/len*41. + uForestSeed*.07, th*91.))*.06;
+    across += (bark - .095) * (.55 + th*8.);
+    return pow(clamp(abs(across) / max(taper, .0001), 0., 1.), sharpness);
+}
+
+float forestTrunk(float ang, vec2 uv, float len, float strength, float sharpness) {
+    float x = sin(ang*6.2831853);
+    float y = cos(ang*6.2831853);
+    float along = y*uv.x - x*uv.y;
+    if(along < 0. || along > len) return 1.;
+    float across = x*uv.x + y*uv.y;
+    float taper = pow(1. - along/len, .25)*strength
+                + (1. - along/len)*forestNoise(vec2(along/len*23. + uForestSeed, len*8.))*.028;
+    across += (forestNoise(vec2(along/len*31. + uForestSeed*.3, strength*97.)) - .5) * strength * 1.4;
+    return pow(clamp(abs(across) / max(taper, .0001), 0., 1.), sharpness);
+}
+
+float forestFir(float ang, vec2 uv, float len, float strength, float sharpness) {
+    float x = sin(ang*6.2831853);
+    float y = cos(ang*6.2831853);
+    float along = y*uv.x - x*uv.y;
+    if(along < 0. || along > len) return 1.;
+    float across = x*uv.x + y*uv.y;
+    float taper = pow(1. - along/len, .25)*strength
+                + (1. - along/len)*forestNoise(vec2(along/len*29. + uForestSeed*.5, len*8.))*.16;
+    across += (forestNoise(vec2(along/len*19. + uForestSeed*.17, strength*89.)) - .5) * strength * 1.1;
+    return pow(clamp(abs(across) / max(taper, .0001), 0., 1.), sharpness);
+}
+
+float forestTreeTwo(float ang, vec2 uv, float len, float th, float sharpness) {
+    float x = sin(ang*6.2831853);
+    float y = cos(ang*6.2831853);
+    vec2 uvl = uv + vec2(-y*len*.42 + x*len*.01, x*len*.42 + y*len*.01);
+    vec2 uvr = uv + vec2(-y*len*.37 - x*len*.01, x*len*.37 - y*len*.01);
+    return forestBranch(ang, uv, len, th, sharpness)
+         * forestBranch(ang - .095, uvl, len*.7, th*.3, sharpness)
+         * forestBranch(ang + .075, uvr, len*.8, th*.2, sharpness);
+}
+
+float forestTreeOne(float ang, vec2 uv, float len, float sharpness) {
+    float x = sin(ang*6.2831853);
+    float y = cos(ang*6.2831853);
+    vec2 uvl = uv + vec2(-y*len*.60 - x*len*.09, x*len*.60 - y*len*.09);
+    vec2 uvr = uv + vec2(-y*len*.59 - x*len*.12, x*len*.59 - y*len*.12);
+    float val = forestTrunk(ang, uv, len, .024, sharpness)
+              * forestBranch(ang - .13, uvl, len*.7, .008, sharpness)
+              * forestBranch(ang + .125, uvr, len*1.2, .005, sharpness);
+    val *= forestBranch(ang - .20, uvl + vec2(.03, -.03), len*.49, .003, sharpness)
+         * forestBranch(ang + .26, uvr + vec2(-.03, .02), len*.36, .004, sharpness);
+    return val;
+}
+
+float forestTreeMask(vec2 uv) {
+    float time = uTemporalPhase*.02;
+    float val1 = 1.;
+    float val2 = 1.;
+    float val3 = 1.;
+    val2 *= forestTreeOne(.79 + sin(time*5.)*.006, uv, .75, 9.);
+    val2 *= forestTreeOne(.73 + sin(time*5. + .1)*.006, uv + vec2(-1.15, 0.), .99, 9.);
+    val3 *= forestTreeTwo(.73 + sin(time*5. - .3)*.006, uv + vec2(-.85, 0.), 1., .014, 8.);
+    val3 *= forestTreeTwo(.78 + sin(time*5. + .2)*.006, uv + vec2(.182, 0.), 1., .014, 8.);
+    val1 *= forestTrunk(.79 + sin(time*5. + .4)*.008, uv + vec2(.2, 0.), 1.2, .054, 4.);
+    val1 *= forestTrunk(.77 + sin(time*5. + .47)*.004, uv + vec2(.27, 0.), 1.2, .024, 8.);
+    val1 *= forestTrunk(.72 + sin(time*5. + .6)*.003, uv + vec2(-1.5, 0.), 2.2, .094, 3.);
+    for(int b = 0; b < 7; b++) {
+        float bb = float(b);
+        float r = hash1(bb*10. + floor(uForestSeed));
+        val3 *= forestFir(.77 + sin(time*5. + .37 + r)*.007 - bb*.010, uv + vec2(-.18 - bb*.14 - r*.13, 0.), .28 + r*.3, .011 + r*.003, 3.);
+    }
+    return clamp(1. - min(val1, min(val2, val3)), 0., 1.);
+}
+
+vec3 forestSky(vec2 uv, out float cloudMask) {
+    vec2 xy = -1. + 2.*uv;
+    xy.x *= iResolution.x / iResolution.y;
+    vec2 s = xy * vec2(1.75, 1.2);
+    vec3 rd = normalize(vec3(s, 1.6));
+    vec3 light = normalize(vec3(.1, .55, .9));
+    float sundot = clamp(dot(rd, light), 0., 1.);
+    float t = pow(1. - .7*rd.y, 1.);
+    vec3 col = vec3(.1, .2, .4) * (1. - t);
+    col += .18*vec3(1.)*pow(sundot, 350.);
+    col += .34*vec3(.8, .9, 1.)*pow(sundot, 6.);
+
+    float starGate = smoothstep(.24, .78, uv.y) * uForestStars;
+    vec3 stars = vec3(0.);
+    if(uForestStars > .001) {
+        vec2 suv = uv + vec2(uForestSeed*.011, uForestSeed*.017);
+        stars += clamp(vec3(1.2, 1., .8) * pow(forestNoise(suv*120.), 120.) * 42., 0., 1.);
+        stars += clamp(vec3(1.2, 1., .8) * pow(forestNoise(suv*170.), 280.) * 36., 0., 1.);
+        for(int i = 0; i < 9; i++) {
+            float st = 100. + float(i)*11. + uForestSeed;
+            vec3 dir = normalize(vec3(2.*forestNoise(vec2(st, 0.)) - 1., forestNoise(vec2(st, 1876.)) + .3, .9));
+            float dotStar = clamp(dot(rd, dir), 0., 1.);
+            stars += .2*vec3(6., 5., 2.)*pow(dotStar, 120000. - float(i)*7000.);
+        }
+        stars *= (.35 + .65*forestFbm(vec3(uTemporalPhase*1.7, 10.*uv.x + 55.*uv.y, 0.)));
+    }
+
+    cloudMask = 0.;
+    vec3 clouds = vec3(0.);
+    if(uForestClouds > .001) {
+        vec2 shift = vec2(uTemporalPhase*3.4, uTemporalPhase*4.8);
+        float density = 0.;
+        for(int q = 0; q < 18; q++) {
+            float fq = float(q);
+            vec3 cpos = vec3(831. + shift.x, 321. + fq*.15 - shift.x*.2, 1330. + shift.y) + rd*(350. + fq*10.);
+            float base = forestFbm(cpos*.00135);
+            float breakup = forestFbm(cpos*.0045 + vec3(31., 7., 19.));
+            float alpha = smoothstep(.44, .80, base) * smoothstep(.10, .70, breakup) * .36;
+            density += alpha*(1. - density);
+        }
+        cloudMask = smoothstep(.045, .34, density) * smoothstep(.10, .90, uv.y) * uForestClouds * 1.20;
+        clouds = mix(vec3(.13, .15, .14), vec3(.72, .72, .65), min(1., density * 1.35));
+        clouds -= .16*vec3(.8, .75, .7)*pow(sundot, 10.)*cloudMask;
+    }
+
+    col = mix(col, clouds, cloudMask);
+    col += stars * starGate * (1. - cloudMask*.85);
+    return max(col, vec3(0.));
+}
+
+void mainImage( out vec4 o, vec2 u ){
+
+    u /= iResolution.xy;
+    vec2 cleanUv = u;
+    float temporalActivity = smoothstep(.001, .05, uTemporalSpeed);
+    float chaos = clamp(uTemporalChaos * temporalActivity, 0., 1.);
+    float beat = floor(uTemporalPhase);
+    float frame = float(iFrame);
+    float spikeSpan = 60. + floor(hash(vec2(floor(frame / 100.), 31.7)) * 41.);
+    float glitchSpike = (1. - step(.5, mod(frame, spikeSpan))) * step(12., frame);
+    float glitchGain = mix(.5, 1.5, glitchSpike);
+    float gateChaos = clamp(chaos * mix(1., 2.35, glitchSpike), 0., 1.);
+    float damage = smoothstep(.03, 1., chaos) * glitchGain;
+    float damageMix = clamp(damage, 0., 1.);
+    vec2 jumpSeed = hash2(vec2(beat, beat * 1.73));
+    vec2 px = u * iResolution.xy;
+    float stripeH = mix(7., 34., hash(vec2(beat, 6.3)));
+    float stripeId = floor(px.y / stripeH);
+    float fineStripeId = floor(px.y / mix(2., 6., hash(vec2(beat, 12.6))));
+    float stripeHash = hash(vec2(stripeId, beat * 2.9));
+    float stripeHit = step(1. - gateChaos * .72, stripeHash);
+    float stripeCenter = hash(vec2(stripeId, beat + 15.4));
+    float stripeWidth = mix(.18, .74, hash(vec2(stripeId, beat + 16.8)));
+    float stripeFeather = mix(.035, .12, hash(vec2(stripeId, beat + 17.9)));
+    float stripeLeft = stripeCenter - stripeWidth * .5;
+    float stripeRight = stripeCenter + stripeWidth * .5;
+    float segmentMask = smoothstep(stripeLeft, stripeLeft + stripeFeather, cleanUv.x) *
+                        (1. - smoothstep(stripeRight - stripeFeather, stripeRight, cleanUv.x));
+    float shardCell = floor(cleanUv.x * mix(5., 13., hash(vec2(stripeId, beat + 18.2))));
+    float shardMask = mix(.38, 1., step(.28, hash(vec2(shardCell, stripeId + beat * 1.9))));
+    float localStripe = stripeHit * segmentMask * shardMask;
+    float fineHit = step(1. - gateChaos * .38, hash(vec2(fineStripeId, beat * 4.7))) *
+                    step(.25, hash(vec2(floor(cleanUv.x * 17.), fineStripeId + beat * 3.1)));
+    float bandOffset = (hash(vec2(stripeId, beat + 9.2)) - .5) * mix(.018, .18, stripeHash) * localStripe * damage;
+    float fineOffset = (hash(vec2(fineStripeId, beat + 3.6)) - .5) * .018 * fineHit * damage;
+    float wobble = sin(u.y * iResolution.y * mix(.08, .45, hash(vec2(beat, 22.))) + beat * 3.7) * .006 * damage;
+    vec2 globalJump = (jumpSeed - .5) * damage * damage * .012;
+    u += vec2(bandOffset + fineOffset + wobble, 0.) + globalJump;
+
+    float decay = uPostDecay,
+          density = uPostDensity,
+          weight = uPostWeight,
+          i = 0.;
+
+    vec3 l = vec3(cos(iTime)/1e1, sin(iTime/1.4)/1e1, 1e1);
+    float samples = max(1., min(SAMPLES, uPostSamples));
+    vec2 tuv =  u - .5 - l.xy*.45,
+         v = tuv*density/samples;
+    vec4 c = texture(iChannel1, u)*uPostBase;
+    u += v*(hash(u + fract(iTime))*2. - 1.)*uPostJitter;
+    for(; i < SAMPLES; i++){
+        if(i >= samples) break;
+        u -= v;
+        c += texture(iChannel1, u) * weight;
+        weight *= decay;
+    }
+
+    vec2 compPx = u * iResolution.xy;
+    float bandH = mix(5., 38., hash(vec2(beat, 31.)));
+    float band = floor(compPx.y / bandH);
+    float subBand = floor(compPx.y / 3.);
+    vec2 chipCell = floor(compPx / vec2(mix(76., 260., hash(vec2(beat, 43.))), mix(3., 9., hash(vec2(beat, 44.)))));
+    float bandHash = hash(vec2(band, beat * 1.31));
+    float subHash = hash(vec2(subBand, beat * 2.17));
+    float chipHash = hash(chipCell + beat * 4.41);
+
+    float chromaShift = damage * (.002 + .012 * bandHash + .035 * localStripe);
+    vec2 chroma = vec2(chromaShift, (hash(vec2(band, beat + 93.4)) - .5) * .006 * damage);
+    vec3 split = vec3(
+        texture(iChannel1, u + chroma).r,
+        c.g,
+        texture(iChannel1, u - chroma).b
+    );
+    c.rgb = mix(c.rgb, split, damageMix * (.16 + .22 * bandHash + .45 * localStripe));
+
+    float luma = dot(c.rgb, vec3(.299, .587, .114));
+    float lumaLevels = mix(128., mix(36., 6., bandHash), damageMix);
+    float chromaLevels = mix(96., mix(10., 2., subHash), damageMix);
+    vec3 chromaPart = c.rgb - vec3(luma);
+    vec3 quantized = vec3(floor(luma * lumaLevels + .5) / max(1., lumaLevels))
+                   + floor(chromaPart * chromaLevels + .5) / max(1., chromaLevels);
+    c.rgb = mix(c.rgb, quantized, damageMix * (.18 + .46 * bandHash));
+
+    vec2 bandSampleUv = vec2(u.x + (hash(vec2(band, beat + 11.)) - .5) * .12 * damage * localStripe,
+                             (floor(compPx.y / bandH) * bandH + bandH * .5) / iResolution.y);
+    vec3 bandColor = texture(iChannel1, bandSampleUv).rgb;
+    c.rgb = mix(c.rgb, bandColor, localStripe * damageMix * (.18 + .34 * bandHash));
+
+    float stripeWave = sin(compPx.y * mix(1.7, 4.8, bandHash) + beat * 6.1);
+    float scan = .78 + .22 * stripeWave;
+    float staticGrain = hash(cleanUv * iResolution.xy + vec2(beat * 13.7, subBand)) - .5;
+    c.rgb *= mix(1., scan, damageMix * (.08 + .14 * subHash + .28 * segmentMask));
+    c.rgb += vec3(staticGrain) * damage * (.035 + .12 * localStripe);
+
+    float brightBar = step(1. - gateChaos * .15, hash(vec2(band, beat + 52.)));
+    vec3 barTint = mix(vec3(1.15, .55, .84), vec3(.34, 1.18, 1.0), hash(vec2(band, beat + 54.)));
+    c.rgb += barTint * brightBar * segmentMask * damage * (.025 + .075 * bandHash);
+
+    float chip = step(1. - gateChaos * .08, chipHash);
+    vec3 chipTint = vec3(hash(chipCell + 1.7), hash(chipCell + 5.1), hash(chipCell + 9.4));
+    vec3 chipSource = texture(iChannel1, u + vec2((hash(chipCell + beat) - .5) * .24, 0.) * damage).rgb;
+    c.rgb = mix(c.rgb, mix(chipSource, chipTint, .24), chip * damageMix * (.16 + .18 * hash(chipCell + 15.)));
+
+    float blackCut = step(1. - gateChaos * .10, hash(vec2(band, beat + 71.)));
+    c.rgb *= 1. - blackCut * segmentMask * damageMix * (.22 + .58 * bandHash);
+    c.rgb *= mix(1., .68 + .55 * hash(vec2(band, beat * 19.9)), damageMix * (.14 + .36 * segmentMask));
+
+    o = sqrt(smoothstep(0., 1., c*uPostExposure));
+}
+`;
+
+      function wrapFragment(userSource) {
+        return `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+
+uniform vec3 iResolution;
+uniform float iTime;
+uniform float iTimeDelta;
+uniform int iFrame;
+uniform vec4 iMouse;
+uniform float uCameraReset;
+uniform float uInitialCameraYaw;
+uniform float uInitialCameraPitch;
+uniform float uMoveSpeed;
+uniform sampler2D iChannel0;
+uniform sampler2D iChannel1;
+uniform sampler2D iChannel2;
+uniform sampler2D iChannel3;
+uniform sampler2D uBlockTexture;
+uniform sampler2D uTreeTexture;
+uniform sampler2D uDebrisTexture;
+uniform sampler2D uRootTexture;
+uniform sampler2D uGroundNormalTexture;
+uniform sampler2D uGroundSpecTexture;
+uniform float uFractalDecay;
+uniform float uSurfaceFeedback;
+uniform float uRecursiveOpening;
+uniform float uTendrilAmount;
+uniform float uTendrilSolid;
+uniform float uStructureStrength;
+uniform float uBlockColorStrength;
+uniform float uGroundStrength;
+uniform float uGroundPattern;
+uniform float uGroundScale;
+uniform float uGroundTextureStrength;
+uniform float uGroundWarpStrength;
+uniform float uGroundCrackStrength;
+uniform float uGroundCrackScale;
+uniform float uGroundImageStrength;
+uniform float uGroundImageScale;
+uniform float uGroundFakeBump;
+uniform float uGroundUseNormalMap;
+uniform float uGroundUseSpecMap;
+uniform float uGroundNormalStrength;
+uniform float uGroundSpecStrength;
+uniform float uLightingDrama;
+uniform float uBlockImageStrength;
+uniform float uBlockTextureScale;
+uniform float uBlockMorphEnabled;
+uniform float uBlockMorphStrength;
+uniform float uBlockMorphSpeed;
+uniform float uBlockMorphPhase;
+uniform float uTreeImageStrength;
+uniform float uTreeTextureScale;
+uniform float uTreeMorphEnabled;
+uniform float uTreeMorphStrength;
+uniform float uTreeMorphSpeed;
+uniform float uTreeMorphPhase;
+uniform float uTreeAbstractness;
+uniform float uDebrisImageStrength;
+uniform float uDebrisTextureScale;
+uniform float uRootImageStrength;
+uniform float uRootTextureScale;
+uniform float uRootBrightness;
+uniform float uRootShadeStrength;
+uniform float uRootWidth;
+uniform float uRootHeight;
+uniform float uRootDepthStart;
+uniform float uRootDepthEnd;
+uniform float uRootScale;
+uniform float uRootSharpness;
+uniform float uRootFractalStep;
+uniform float uDendriteMorphEnabled;
+uniform float uDendriteMorphStrength;
+uniform float uDendriteMorphSpeed;
+uniform float uDendriteMorphPhase;
+uniform float uDendriteAbstractness;
+uniform float uDendriteCurl;
+uniform float uRootTrunkStrength;
+uniform float uRootDrift;
+uniform float uPostDecay;
+uniform float uPostDensity;
+uniform float uPostWeight;
+uniform float uPostBase;
+uniform float uPostExposure;
+uniform float uPostJitter;
+uniform float uFov;
+uniform float uTemporalChaos;
+uniform float uTemporalSpeed;
+uniform float uTemporalPhase;
+uniform float uForestTrees;
+uniform float uForestClouds;
+uniform float uForestStars;
+uniform float uForestScale;
+uniform float uForestSeed;
+uniform float uFogStrength;
+uniform float uHybridSolidAmount;
+uniform float uHybridSolidScale;
+uniform float uHybridSolidSeed;
+uniform float uRaySteps;
+uniform float uFractalMin;
+uniform float uPostSamples;
+uniform vec3 uStructureTint;
+uniform vec3 uBlockTint;
+uniform vec3 uBlockAccentTint;
+uniform vec3 uGroundTint;
+uniform vec3 uGroundAccentTint;
+uniform vec3 uRootTint;
+uniform vec3 uRootAccentTint;
+uniform vec3 uCanopyTint;
+
+out vec4 fragColor;
+
+${userSource}
+
+void main() {
+  mainImage(fragColor, gl_FragCoord.xy);
+}
+`;
+      }
+
+      function compileShader(type, source, label) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          const log = gl.getShaderInfoLog(shader) || "Unknown compile error.";
+          gl.deleteShader(shader);
+          throw new Error(`${label}\n${log}`);
+        }
+        return shader;
+      }
+
+      function createProgram(fragmentSource, label) {
+        const vertexShader = compileShader(gl.VERTEX_SHADER, vertexSource, `${label} vertex shader`);
+        const fragmentShader = compileShader(gl.FRAGMENT_SHADER, wrapFragment(fragmentSource), `${label} fragment shader`);
+        const program = gl.createProgram();
+        gl.attachShader(program, vertexShader);
+        gl.attachShader(program, fragmentShader);
+        gl.linkProgram(program);
+        gl.deleteShader(vertexShader);
+        gl.deleteShader(fragmentShader);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+          const log = gl.getProgramInfoLog(program) || "Unknown link error.";
+          gl.deleteProgram(program);
+          throw new Error(`${label}\n${log}`);
+        }
+
+        const uniforms = {
+          iResolution: gl.getUniformLocation(program, "iResolution"),
+          iTime: gl.getUniformLocation(program, "iTime"),
+          iTimeDelta: gl.getUniformLocation(program, "iTimeDelta"),
+          iFrame: gl.getUniformLocation(program, "iFrame"),
+          iMouse: gl.getUniformLocation(program, "iMouse"),
+          uCameraReset: gl.getUniformLocation(program, "uCameraReset"),
+          uInitialCameraYaw: gl.getUniformLocation(program, "uInitialCameraYaw"),
+          uInitialCameraPitch: gl.getUniformLocation(program, "uInitialCameraPitch"),
+          uMoveSpeed: gl.getUniformLocation(program, "uMoveSpeed"),
+          iChannel0: gl.getUniformLocation(program, "iChannel0"),
+          iChannel1: gl.getUniformLocation(program, "iChannel1"),
+          iChannel2: gl.getUniformLocation(program, "iChannel2"),
+          iChannel3: gl.getUniformLocation(program, "iChannel3"),
+          uBlockTexture: gl.getUniformLocation(program, "uBlockTexture"),
+          uTreeTexture: gl.getUniformLocation(program, "uTreeTexture"),
+          uDebrisTexture: gl.getUniformLocation(program, "uDebrisTexture"),
+          uRootTexture: gl.getUniformLocation(program, "uRootTexture"),
+          uGroundNormalTexture: gl.getUniformLocation(program, "uGroundNormalTexture"),
+          uGroundSpecTexture: gl.getUniformLocation(program, "uGroundSpecTexture"),
+          uFractalDecay: gl.getUniformLocation(program, "uFractalDecay"),
+          uSurfaceFeedback: gl.getUniformLocation(program, "uSurfaceFeedback"),
+          uRecursiveOpening: gl.getUniformLocation(program, "uRecursiveOpening"),
+          uTendrilAmount: gl.getUniformLocation(program, "uTendrilAmount"),
+          uTendrilSolid: gl.getUniformLocation(program, "uTendrilSolid"),
+          uStructureStrength: gl.getUniformLocation(program, "uStructureStrength"),
+          uBlockColorStrength: gl.getUniformLocation(program, "uBlockColorStrength"),
+          uGroundStrength: gl.getUniformLocation(program, "uGroundStrength"),
+          uGroundPattern: gl.getUniformLocation(program, "uGroundPattern"),
+          uGroundScale: gl.getUniformLocation(program, "uGroundScale"),
+          uGroundTextureStrength: gl.getUniformLocation(program, "uGroundTextureStrength"),
+          uGroundWarpStrength: gl.getUniformLocation(program, "uGroundWarpStrength"),
+          uGroundCrackStrength: gl.getUniformLocation(program, "uGroundCrackStrength"),
+          uGroundCrackScale: gl.getUniformLocation(program, "uGroundCrackScale"),
+          uGroundImageStrength: gl.getUniformLocation(program, "uGroundImageStrength"),
+          uGroundImageScale: gl.getUniformLocation(program, "uGroundImageScale"),
+          uGroundFakeBump: gl.getUniformLocation(program, "uGroundFakeBump"),
+          uGroundUseNormalMap: gl.getUniformLocation(program, "uGroundUseNormalMap"),
+          uGroundUseSpecMap: gl.getUniformLocation(program, "uGroundUseSpecMap"),
+          uGroundNormalStrength: gl.getUniformLocation(program, "uGroundNormalStrength"),
+          uGroundSpecStrength: gl.getUniformLocation(program, "uGroundSpecStrength"),
+          uLightingDrama: gl.getUniformLocation(program, "uLightingDrama"),
+          uBlockImageStrength: gl.getUniformLocation(program, "uBlockImageStrength"),
+          uBlockTextureScale: gl.getUniformLocation(program, "uBlockTextureScale"),
+          uBlockMorphEnabled: gl.getUniformLocation(program, "uBlockMorphEnabled"),
+          uBlockMorphStrength: gl.getUniformLocation(program, "uBlockMorphStrength"),
+          uBlockMorphSpeed: gl.getUniformLocation(program, "uBlockMorphSpeed"),
+          uBlockMorphPhase: gl.getUniformLocation(program, "uBlockMorphPhase"),
+          uTreeImageStrength: gl.getUniformLocation(program, "uTreeImageStrength"),
+          uTreeTextureScale: gl.getUniformLocation(program, "uTreeTextureScale"),
+          uTreeMorphEnabled: gl.getUniformLocation(program, "uTreeMorphEnabled"),
+          uTreeMorphStrength: gl.getUniformLocation(program, "uTreeMorphStrength"),
+          uTreeMorphSpeed: gl.getUniformLocation(program, "uTreeMorphSpeed"),
+          uTreeMorphPhase: gl.getUniformLocation(program, "uTreeMorphPhase"),
+          uTreeAbstractness: gl.getUniformLocation(program, "uTreeAbstractness"),
+          uDebrisImageStrength: gl.getUniformLocation(program, "uDebrisImageStrength"),
+          uDebrisTextureScale: gl.getUniformLocation(program, "uDebrisTextureScale"),
+          uRootImageStrength: gl.getUniformLocation(program, "uRootImageStrength"),
+          uRootTextureScale: gl.getUniformLocation(program, "uRootTextureScale"),
+          uRootBrightness: gl.getUniformLocation(program, "uRootBrightness"),
+          uRootShadeStrength: gl.getUniformLocation(program, "uRootShadeStrength"),
+          uRootWidth: gl.getUniformLocation(program, "uRootWidth"),
+          uRootHeight: gl.getUniformLocation(program, "uRootHeight"),
+          uRootDepthStart: gl.getUniformLocation(program, "uRootDepthStart"),
+          uRootDepthEnd: gl.getUniformLocation(program, "uRootDepthEnd"),
+          uRootScale: gl.getUniformLocation(program, "uRootScale"),
+          uRootSharpness: gl.getUniformLocation(program, "uRootSharpness"),
+          uRootFractalStep: gl.getUniformLocation(program, "uRootFractalStep"),
+          uDendriteMorphEnabled: gl.getUniformLocation(program, "uDendriteMorphEnabled"),
+          uDendriteMorphStrength: gl.getUniformLocation(program, "uDendriteMorphStrength"),
+          uDendriteMorphSpeed: gl.getUniformLocation(program, "uDendriteMorphSpeed"),
+          uDendriteMorphPhase: gl.getUniformLocation(program, "uDendriteMorphPhase"),
+          uDendriteAbstractness: gl.getUniformLocation(program, "uDendriteAbstractness"),
+          uDendriteCurl: gl.getUniformLocation(program, "uDendriteCurl"),
+          uRootTrunkStrength: gl.getUniformLocation(program, "uRootTrunkStrength"),
+          uRootDrift: gl.getUniformLocation(program, "uRootDrift"),
+          uPostDecay: gl.getUniformLocation(program, "uPostDecay"),
+          uPostDensity: gl.getUniformLocation(program, "uPostDensity"),
+          uPostWeight: gl.getUniformLocation(program, "uPostWeight"),
+          uPostBase: gl.getUniformLocation(program, "uPostBase"),
+          uPostExposure: gl.getUniformLocation(program, "uPostExposure"),
+          uPostJitter: gl.getUniformLocation(program, "uPostJitter"),
+          uFov: gl.getUniformLocation(program, "uFov"),
+          uTemporalChaos: gl.getUniformLocation(program, "uTemporalChaos"),
+          uTemporalSpeed: gl.getUniformLocation(program, "uTemporalSpeed"),
+          uTemporalPhase: gl.getUniformLocation(program, "uTemporalPhase"),
+          uForestTrees: gl.getUniformLocation(program, "uForestTrees"),
+          uForestClouds: gl.getUniformLocation(program, "uForestClouds"),
+          uForestStars: gl.getUniformLocation(program, "uForestStars"),
+          uForestScale: gl.getUniformLocation(program, "uForestScale"),
+          uForestSeed: gl.getUniformLocation(program, "uForestSeed"),
+          uFogStrength: gl.getUniformLocation(program, "uFogStrength"),
+          uHybridSolidAmount: gl.getUniformLocation(program, "uHybridSolidAmount"),
+          uHybridSolidScale: gl.getUniformLocation(program, "uHybridSolidScale"),
+          uHybridSolidSeed: gl.getUniformLocation(program, "uHybridSolidSeed"),
+          uRaySteps: gl.getUniformLocation(program, "uRaySteps"),
+          uFractalMin: gl.getUniformLocation(program, "uFractalMin"),
+          uPostSamples: gl.getUniformLocation(program, "uPostSamples"),
+          uStructureTint: gl.getUniformLocation(program, "uStructureTint"),
+          uBlockTint: gl.getUniformLocation(program, "uBlockTint"),
+          uBlockAccentTint: gl.getUniformLocation(program, "uBlockAccentTint"),
+          uGroundTint: gl.getUniformLocation(program, "uGroundTint"),
+          uGroundAccentTint: gl.getUniformLocation(program, "uGroundAccentTint"),
+          uRootTint: gl.getUniformLocation(program, "uRootTint"),
+          uRootAccentTint: gl.getUniformLocation(program, "uRootAccentTint"),
+          uCanopyTint: gl.getUniformLocation(program, "uCanopyTint")
+        };
+
+        return { program, uniforms, label };
+      }
+
+      function createFloatTarget(width, height, filter = gl.NEAREST) {
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, height, 0, gl.RGBA, gl.FLOAT, null);
+
+        const framebuffer = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+        if (status !== gl.FRAMEBUFFER_COMPLETE) {
+          throw new Error(`Framebuffer incomplete: 0x${status.toString(16)}`);
+        }
+
+        return { texture, framebuffer, width, height };
+      }
+
+      function resizeFloatTarget(target, width, height, filter = gl.NEAREST) {
+        gl.deleteFramebuffer(target.framebuffer);
+        gl.deleteTexture(target.texture);
+        return createFloatTarget(width, height, filter);
+      }
+
+      function createKeyboardTexture() {
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, keyboardData);
+        return texture;
+      }
+
+      function updateKeyboardTexture() {
+        gl.bindTexture(gl.TEXTURE_2D, keyboardTexture);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, keyboardData);
+      }
+
+      function createImageTexture(neutralPixels) {
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+        const neutral = neutralPixels || new Uint8Array([
+          128, 128, 128, 255, 144, 144, 144, 255,
+          112, 112, 112, 255, 132, 132, 132, 255
+        ]);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 2, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, neutral);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        return texture;
+      }
+
+      function loadImageTexture(texture, url, label, onLoad) {
+        if (!texture) return;
+        const image = new Image();
+        image.onload = () => {
+          try {
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+            gl.generateMipmap(gl.TEXTURE_2D);
+          } catch (error) {
+            console.warn(`Could not upload ${label} to WebGL: ${url}`, error);
+            showTextureWarning("Texture files are selected, but this browser is blocking WebGL texture upload from file://. Open http://127.0.0.1:5501/index.html to use textures/seamless.");
+          }
+          if (onLoad) onLoad(url);
+        };
+        image.onerror = () => {
+          console.warn(`Could not load ${label}: ${url}`);
+          showTextureWarning(`Could not load ${label}: ${url}`);
+        };
+        image.src = url;
+      }
+
+      function loadGroundImageTexture(url) {
+        loadImageTexture(groundTexture, url, "ground texture", (path) => {
+          groundTexturePath = path;
+          loadGroundCompanionTextures(path);
+          syncTextureReadouts();
+        });
+      }
+
+      function companionTexturePath(url, kind) {
+        const extension = url.match(/\.[^.\/]+$/);
+        if (!extension) return "";
+        return `${url.slice(0, -extension[0].length)}_${kind}${extension[0]}`;
+      }
+
+      function loadGroundCompanionTextures(url) {
+        const normalPath = companionTexturePath(url, "normal");
+        const specPath = companionTexturePath(url, "spec");
+        if (normalPath) {
+          loadImageTexture(groundNormalTexture, normalPath, "ground normal texture", (path) => {
+            groundNormalTexturePath = path;
+            syncTextureReadouts();
+          });
+        }
+        if (specPath) {
+          loadImageTexture(groundSpecTexture, specPath, "ground specular texture", (path) => {
+            groundSpecTexturePath = path;
+            syncTextureReadouts();
+          });
+        }
+      }
+
+      function randomTextureFromGroups(groups) {
+        const availableGroups = groups.filter((group) => group.length > 0);
+        if (availableGroups.length === 0) return "";
+        const group = availableGroups[Math.floor(Math.random() * availableGroups.length)];
+        return group[Math.floor(Math.random() * group.length)];
+      }
+
+      function randomizeGroundTexture() {
+        if (!groundTexture) return;
+        const texturePath = randomTextureFromGroups([seamlessTextureFiles]);
+        if (texturePath) loadGroundImageTexture(texturePath);
+      }
+
+      function randomizeImageTexture(texture, files, label, onLoad) {
+        if (!texture || files.length === 0) return;
+        const index = Math.floor(Math.random() * files.length);
+        loadImageTexture(texture, files[index], label, onLoad);
+      }
+
+      function randomizeGroupedImageTexture(texture, groups, label, onLoad) {
+        if (!texture) return;
+        const texturePath = randomTextureFromGroups(groups);
+        if (texturePath) loadImageTexture(texture, texturePath, label, onLoad);
+      }
+
+      function randomizeMaterialTextures() {
+        randomizeGroundTexture();
+        randomizeImageTexture(blockTexture, seamlessTextureFiles, "block texture", (path) => {
+          blockTexturePath = path;
+          syncTextureReadouts();
+        });
+        randomizeImageTexture(treeTexture, seamlessTextureFiles, "tree texture", (path) => {
+          treeTexturePath = path;
+          syncTextureReadouts();
+        });
+        randomizeImageTexture(debrisTexture, seamlessTextureFiles, "debris texture", (path) => {
+          debrisTexturePath = path;
+          syncTextureReadouts();
+        });
+        randomizeImageTexture(rootTexture, seamlessTextureFiles, "root texture", (path) => {
+          rootTexturePath = path;
+          syncTextureReadouts();
+        });
+      }
+
+      const seamlessTextureFiles = [
+              "textures/seamless/ComfyUI_03288_.jpg",
+              "textures/seamless/ComfyUI_03295_.jpg",
+              "textures/seamless/ComfyUI_03299_.jpg",
+              "textures/seamless/ComfyUI_03301_.jpg",
+              "textures/seamless/ComfyUI_03302_.jpg",
+              "textures/seamless/ComfyUI_03309_.jpg",
+              "textures/seamless/ComfyUI_03323_.jpg",
+              "textures/seamless/ComfyUI_03332_.jpg",
+              "textures/seamless/ComfyUI_03348_.jpg",
+              "textures/seamless/ComfyUI_03349_.jpg",
+              "textures/seamless/ComfyUI_03350_.jpg",
+              "textures/seamless/ComfyUI_03351_.jpg",
+              "textures/seamless/ComfyUI_03353_.jpg",
+              "textures/seamless/ComfyUI_03357_.jpg",
+              "textures/seamless/ComfyUI_03358_.jpg",
+              "textures/seamless/ComfyUI_03359_.jpg",
+              "textures/seamless/ComfyUI_03369_.jpg",
+              "textures/seamless/ComfyUI_03374_.jpg",
+              "textures/seamless/ComfyUI_03385_.jpg",
+              "textures/seamless/ComfyUI_03386_.jpg",
+              "textures/seamless/ComfyUI_03387_.jpg",
+              "textures/seamless/ComfyUI_03389_.jpg",
+              "textures/seamless/ComfyUI_03392_.jpg",
+              "textures/seamless/ComfyUI_03395_.jpg",
+              "textures/seamless/ComfyUI_03397_.jpg",
+              "textures/seamless/ComfyUI_03422_.jpg",
+              "textures/seamless/ComfyUI_03425_.jpg",
+              "textures/seamless/ComfyUI_03431_.jpg",
+              "textures/seamless/ComfyUI_03444_.jpg",
+              "textures/seamless/ComfyUI_03451_.jpg",
+              "textures/seamless/ComfyUI_03463_.jpg",
+              "textures/seamless/ComfyUI_03467_.jpg",
+              "textures/seamless/ComfyUI_03486_.jpg",
+              "textures/seamless/ComfyUI_03487_.jpg",
+              "textures/seamless/ComfyUI_03508_.jpg",
+              "textures/seamless/ComfyUI_03510_.jpg",
+              "textures/seamless/ComfyUI_03511_.jpg",
+              "textures/seamless/ComfyUI_03517_.jpg",
+              "textures/seamless/ComfyUI_03524_.jpg",
+              "textures/seamless/ComfyUI_03529_.jpg",
+              "textures/seamless/ComfyUI_03535_.jpg",
+              "textures/seamless/ComfyUI_03538_.jpg",
+              "textures/seamless/ComfyUI_03539_.jpg",
+              "textures/seamless/Cracked mosaic with blue accents.jpg",
+              "textures/seamless/dafefd4b-5bf1-4799-8762-18af37ea79c6.jpg",
+              "textures/seamless/Foggy ruin with tangled vines.jpg",
+              "textures/seamless/Futuristic glowing circuit texture pattern.jpg",
+              "textures/seamless/Glowing organic network pattern.jpg",
+              "textures/seamless/Industrial stripe texture with yellow accents.jpg",
+              "textures/seamless/Neon streaks on cracked asphalt.jpg",
+              "textures/seamless/Psychedelic geometric burst pattern.jpg",
+              "textures/seamless/Psychedelic organic web texture pattern.jpg"
+      ];
+
+      const groundTextureFiles = [
+        "textures/wires/ComfyUI_03295_.png",
+        "textures/wires/ComfyUI_03296_.png",
+        "textures/wires/ComfyUI_03299_.png",
+        "textures/wires/ComfyUI_03301_.png",
+        "textures/wires/ComfyUI_03302_.png",
+        "textures/wires/ComfyUI_03332_.png",
+        "textures/wires/ComfyUI_03348_.png",
+        "textures/wires/ComfyUI_03349_.png",
+        "textures/wires/ComfyUI_03350_.png",
+        "textures/wires/ComfyUI_03351_.png",
+        "textures/wires/ComfyUI_03358_.png",
+        "textures/wires/ComfyUI_03359_.png",
+        "textures/wires/ComfyUI_03363_.png",
+        "textures/wires/ComfyUI_03366_.png",
+        "textures/wires/ComfyUI_03369_.png",
+        "textures/wires/ComfyUI_03372_.png",
+        "textures/wires/ComfyUI_03374_.png",
+        "textures/wires/ComfyUI_03385_.png",
+        "textures/wires/ComfyUI_03386_.png",
+        "textures/wires/ComfyUI_03387_.png",
+        "textures/wires/ComfyUI_03389_.png",
+        "textures/wires/ComfyUI_03390_.png",
+        "textures/wires/ComfyUI_03392_.png",
+        "textures/wires/ComfyUI_03395_.png",
+        "textures/wires/ComfyUI_03397_.png",
+        "textures/wires/ComfyUI_03405_.png",
+        "textures/wires/ComfyUI_03407_.png",
+        "textures/wires/ComfyUI_03444_.png",
+        "textures/wires/ComfyUI_03445_.png",
+        "textures/wires/ComfyUI_03446_.png",
+        "textures/wires/ComfyUI_03451_.png",
+        "textures/wires/ComfyUI_03456_.png",
+        "textures/wires/ComfyUI_03467_.png",
+        "textures/wires/ComfyUI_03478_.png",
+        "textures/wires/ComfyUI_03511_.png",
+        "textures/wires/ComfyUI_03526_.png",
+        "textures/wires/ComfyUI_03529_.png"
+      ];
+
+      const blobTextureFiles = [
+        "textures/blobs/ComfyUI_03264_.png",
+        "textures/blobs/ComfyUI_03272_.png",
+        "textures/blobs/ComfyUI_03280_.png",
+        "textures/blobs/ComfyUI_03288_.png",
+        "textures/blobs/ComfyUI_03346_.png",
+        "textures/blobs/ComfyUI_03352_.png",
+        "textures/blobs/ComfyUI_03479_.png",
+        "textures/blobs/ComfyUI_03502_.png",
+        "textures/blobs/ComfyUI_03517_.png",
+        "textures/blobs/ComfyUI_03538_.png"
+      ];
+
+      const patternTextureFiles = [
+        "textures/patterns/ComfyUI_03268_.png",
+        "textures/patterns/ComfyUI_03289_.png",
+        "textures/patterns/ComfyUI_03309_.png",
+        "textures/patterns/ComfyUI_03323_.png",
+        "textures/patterns/ComfyUI_03353_.png",
+        "textures/patterns/ComfyUI_03357_.png",
+        "textures/patterns/ComfyUI_03411_.png",
+        "textures/patterns/ComfyUI_03421_.png",
+        "textures/patterns/ComfyUI_03422_.png",
+        "textures/patterns/ComfyUI_03425_.png",
+        "textures/patterns/ComfyUI_03426_.png",
+        "textures/patterns/ComfyUI_03430_.png",
+        "textures/patterns/ComfyUI_03431_.png",
+        "textures/patterns/ComfyUI_03457_.png",
+        "textures/patterns/ComfyUI_03463_.png",
+        "textures/patterns/ComfyUI_03483_.png",
+        "textures/patterns/ComfyUI_03486_.png",
+        "textures/patterns/ComfyUI_03487_.png",
+        "textures/patterns/ComfyUI_03495_.png",
+        "textures/patterns/ComfyUI_03508_.png",
+        "textures/patterns/ComfyUI_03510_.png",
+        "textures/patterns/ComfyUI_03524_.png",
+        "textures/patterns/ComfyUI_03535_.png",
+        "textures/patterns/ComfyUI_03539_.png"
+      ];
+
+      const allTextureFiles = [
+        ...seamlessTextureFiles
+      ];
+
+      const palettes = [
+        {
+          name: "original violet mint",
+          structure: [1.00, 1.00, 2.00],
+          ground: [0.50, 1.30, 1.00],
+          root: [0.18, 0.18, 0.22],
+          canopy: [0.58, 0.62, 0.82]
+        },
+        {
+          name: "wires graphite lavender",
+          structure: [0.72, 0.74, 1.12],
+          ground: [0.44, 0.55, 0.70],
+          root: [0.15, 0.15, 0.18],
+          canopy: [0.62, 0.64, 0.76]
+        },
+        {
+          name: "fog olive graphite",
+          structure: [0.78, 0.80, 0.66],
+          ground: [0.44, 0.52, 0.34],
+          root: [0.16, 0.15, 0.10],
+          canopy: [0.58, 0.56, 0.38]
+        },
+        {
+          name: "cold pattern cyan",
+          structure: [0.74, 1.04, 1.04],
+          ground: [0.36, 0.82, 0.78],
+          root: [0.12, 0.13, 0.16],
+          canopy: [0.58, 0.72, 0.72]
+        },
+        {
+          name: "warm mauve ash",
+          structure: [1.08, 0.84, 0.92],
+          ground: [0.72, 0.46, 0.58],
+          root: [0.17, 0.10, 0.10],
+          canopy: [0.66, 0.52, 0.56]
+        },
+        {
+          name: "rust green dusk",
+          structure: [0.96, 0.78, 0.58],
+          ground: [0.66, 0.50, 0.30],
+          root: [0.18, 0.12, 0.08],
+          canopy: [0.54, 0.44, 0.30]
+        }
+      ];
+
+      const params = {
+        quality: 2,
+        wasdSpeed: 0.5,
+        fractalDecay: 0.7,
+        surfaceFeedback: 0.5,
+        recursiveOpening: 1.0,
+        tendrilAmount: 1.55,
+        tendrilSolid: 1.0,
+        rootBrightness: 1.0,
+        rootShadeStrength: 1.0,
+        rootWidth: 138,
+        rootHeight: 58,
+        rootDepthStart: 0,
+        rootDepthEnd: 150,
+        rootScale: 2.15,
+        rootSharpness: 86,
+        rootFractalStep: 2.25,
+        dendriteMorphEnabled: true,
+        dendriteMorphStrength: 0.5,
+        dendriteMorphSpeed: 0.5,
+        dendriteAbstractness: 1.5,
+        dendriteCurl: 1.5,
+        rootTrunkStrength: 0.82,
+        rootDrift: 13,
+        structureStrength: 2.2,
+        blockColorStrength: 0.75,
+        groundStrength: 3.8,
+        groundPattern: 0,
+        groundScale: 1.0,
+        groundTextureStrength: 0.32,
+        groundWarpStrength: 0.5,
+        groundCrackStrength: 0.0,
+        groundCrackScale: 1.0,
+        groundImageStrength: 0.01,
+        groundImageScale: 0.095,
+        groundFakeBump: true,
+        groundUseNormalMap: true,
+        groundUseSpecMap: true,
+        groundNormalStrength: 1.35,
+        groundSpecStrength: 1.7,
+        lightingDrama: 0.35,
+        blockImageStrength: 2.0,
+        blockTextureScale: 0.3,
+        blockMorphEnabled: true,
+        blockMorphStrength: 0.5,
+        blockMorphSpeed: 0.5,
+        treeImageStrength: 1.0,
+        treeTextureScale: 20.0,
+        treeMorphEnabled: true,
+        treeMorphStrength: 0.5,
+        treeMorphSpeed: 0.5,
+        treeAbstractness: clientFeatureMode ? 0.72 : 0.58,
+        debrisImageStrength: 0.78,
+        debrisTextureScale: 1.4,
+        rootImageStrength: 1.0,
+        rootTextureScale: 1.8,
+        postDecay: 0.72,
+        postDensity: 0.14,
+        postWeight: 0.085,
+        postBase: 0.65,
+        postExposure: 0.82,
+        postJitter: 0.65,
+        temporalChaos: 0.3,
+        temporalSpeed: 0.9,
+        forestTrees: 0.0,
+        forestClouds: 0.0,
+        forestStars: 0.0,
+        forestScale: 1.5,
+        forestSeed: 0.0,
+        fogStrength: 1.8,
+        hybridSolidAmount: 0.8,
+        hybridSolidScale: 0.65,
+        hybridSolidSeed: 0.0,
+        linkTemporalToWASD: true,
+        animate: true,
+        easeOut: false,
+        randomizePost: true,
+        randomizeForest: true,
+        randomizeCameraAngles: true,
+        randomizeGroundTexture: true,
+        randomizeGroundColors: true,
+        fov: 70
+      };
+
+      const colors = {
+        structure: [...palettes[0].structure],
+        block: [0.95, 0.18, 0.78],
+        blockAccent: [0.14, 0.92, 1.0],
+        ground: [1.0, 1.0, 1.0],
+        groundAccent: [0.0, 0.0, 0.0],
+        root: [...palettes[0].root],
+        rootAccent: [0.08, 0.62, 0.48],
+        canopy: [...palettes[0].canopy]
+      };
+
+      const sliders = new Map();
+      const checkboxes = new Map();
+      const colorInputs = new Map();
+      const elementRows = new Map();
+      const textureReadouts = new Map();
+
+      const elementEnabled = {
+        recursive: true,
+        ground: true,
+        tendrils: true,
+        trees: true,
+        clouds: true,
+        stars: true,
+        hybridSolid: true
+      };
+
+      const elementDefinitions = [
+        { key: "recursive", label: "Recursive Blocks", source: "Original Buffer B", params: ["structureStrength", "blockColorStrength", "recursiveOpening", "blockMorphStrength"] },
+        { key: "ground", label: "Ground / Texture", source: "Procedural floor", params: ["groundStrength"] },
+        { key: "tendrils", label: "Vein Tendrils", source: "Reference roots", params: ["tendrilAmount", "dendriteCurl"] },
+        { key: "trees", label: "Forest Trees", source: "Haunted forest", params: ["forestTrees"] },
+        { key: "clouds", label: "Clouds", source: "Haunted forest", params: ["forestClouds"] },
+        { key: "stars", label: "Stars", source: "Haunted forest", params: ["forestStars"] },
+        { key: "hybridSolid", label: "Solid Growth", source: "Solid surface", params: ["hybridSolidAmount"] }
+      ];
+
+      const worldLayerChoices = [
+        ["forestTrees", "trees", 0.68, 0.28, 0.55],
+        ["forestClouds", "clouds", 0.38, 1.0, 1.0],
+        ["forestStars", "stars", 0.72, 0.42, 1.0]
+      ];
+
+      const qualityPresets = [
+        { label: "Very Low", scale: 0.34, raySteps: 28, fractalMin: 42, postSamples: 3, fps: 24 },
+        { label: "Low", scale: 0.45, raySteps: 38, fractalMin: 24, postSamples: 5, fps: 30 },
+        { label: "Low-Medium", scale: 0.56, raySteps: 50, fractalMin: 15, postSamples: 7, fps: 40 },
+        { label: "Medium", scale: 0.68, raySteps: 62, fractalMin: 8, postSamples: 9, fps: 45 },
+        { label: "High", scale: 0.84, raySteps: 82, fractalMin: 3.2, postSamples: 12, fps: 60 },
+        { label: "Ultra", scale: 1.0, raySteps: 100, fractalMin: 1.5, postSamples: 16, fps: 60 }
+      ];
+
+      const lockedGround = {
+        scale: 1.0,
+        strength: 3.8,
+        crackStrength: 0.0
+      };
+
+      const animatedKeys = ["surfaceFeedback", "groundImageStrength", "groundPattern"];
+      const animatedAmplitude = {
+        surfaceFeedback: 0.2,
+        groundImageStrength: 0.01,
+        groundPattern: 0.01
+      };
+      const animatedBase = {};
+      const animatedValues = {};
+      const leftAbstractSliders = [
+        ["treeAbstractness", "Tree Abstract", 0, 5, 0.01],
+        ["dendriteAbstractness", "Vein Abstract", 0, 5, 0.01],
+        ["dendriteCurl", "Curl Variation", 0, 2, 0.01]
+      ];
+      const leftViewSliders = [
+        ["quality", "Quality", 0, 5, 1],
+        ["temporalChaos", "Temporal Chaos", 0, 1, 0.001],
+        ["temporalSpeed", "Temporal Speed", 0, 1, 0.001],
+        ["fov", "FOV", 30, 160, 1],
+        ["wasdSpeed", "WASD Speed", 0, 2, 0.01],
+        ["forestTrees", "Forest Trees", 0, 1, 0.01],
+        ["forestClouds", "Forest Clouds", 0, 1, 1],
+        ["forestStars", "Stars", 0, 1, 0.01],
+        ["fogStrength", "Fog", 0, 4, 0.01],
+        ["forestScale", "Forest Scale", 0.55, 2.55, 0.01],
+        ["treeImageStrength", "Tree Texture", 0, 2.0, 0.01],
+        ["treeTextureScale", "Tree Tex Scale", 0.5, 30, 0.01]
+      ];
+
+      const leftChecks = [
+        ["linkTemporalToWASD", "Temporal follows WASD / Mouse"],
+        ["randomizeForest", "Randomize World Layers"],
+        ["randomizeCameraAngles", "Camera Offset"],
+        ["treeMorphEnabled", "Morph Trees"],
+        ["dendriteMorphEnabled", "Morph Veins"]
+      ];
+
+      const leftSliders = [
+        ["tendrilAmount", "Amount", 0.03, 1.6, 0.01],
+        ["tendrilSolid", "Tendril Solid", 0, 1, 0.01],
+        ["rootBrightness", "Brightness", 0, 2.4, 0.01],
+        ["rootShadeStrength", "Shade", 0, 1.8, 0.01],
+        ["rootWidth", "Width", 20, 150, 1],
+        ["rootHeight", "Height", 6, 92, 1],
+        ["rootDepthStart", "Near Z", 0, 90, 1],
+        ["rootDepthEnd", "Far Z", 80, 280, 1],
+        ["rootScale", "Scale", 0.35, 3.2, 0.01],
+        ["rootSharpness", "Sharpness", 18, 180, 1],
+        ["rootFractalStep", "Fractal Step", 1.05, 3.2, 0.01],
+        ["rootTrunkStrength", "Trunks", 0, 1.4, 0.01],
+        ["rootDrift", "Drift", 0, 26, 0.1],
+        ["rootImageStrength", "Tendril Texture", 0, 2.0, 0.01],
+        ["rootTextureScale", "Tendril Tex Scale", 0.25, 8, 0.01]
+      ];
+
+      const rightMorphSliders = [
+        ["blockMorphStrength", "Block Morph", 0.4, 0.6, 0.01],
+        ["blockMorphSpeed", "Block Speed", 0.4, 0.6, 0.01],
+        ["treeMorphStrength", "Tree Morph", 0, 1, 0.01],
+        ["treeMorphSpeed", "Tree Speed", 0, 1, 0.01],
+        ["dendriteMorphStrength", "Vein Morph", 0, 1, 0.01],
+        ["dendriteMorphSpeed", "Vein Speed", 0, 1, 0.01]
+      ];
+
+      const rightSliders = [
+        ["fractalDecay", "Recursive Scale", 0.4, 0.8, 0.001],
+        ["surfaceFeedback", "Surface Feedback", 0.2, 1.0, 0.001],
+        ["recursiveOpening", "Opening", 0, 6.0, 0.01],
+        ["structureStrength", "Structure", 0, 3.0, 0.01],
+        ["hybridSolidAmount", "Solid Growth", 0, 1, 0.01],
+        ["hybridSolidScale", "Solid Scale", 0, 1, 0.01],
+        ["blockColorStrength", "Block Color", 0, 3.0, 0.01],
+        ["blockImageStrength", "Block Texture", 0, 2.0, 0.01],
+        ["blockTextureScale", "Block Tex Scale", 0.1, 3, 0.01],
+        ["debrisImageStrength", "Cube Texture", 0, 2.0, 0.01],
+        ["debrisTextureScale", "Cube Tex Scale", 0.25, 30, 0.01],
+        ["groundStrength", "Ground", 0, 3.8, 0.01],
+        ["groundPattern", "Ground Pattern", 0, 3, 1],
+        ["groundScale", "Ground Scale", 1.0, 1.0, 0.001],
+        ["groundTextureStrength", "Ground Texture", 0, 1.1, 0.01],
+        ["groundWarpStrength", "Ground Warp", 0, 2, 0.01],
+        ["groundImageStrength", "Texture Map", 0, 0.02, 0.001],
+        ["groundImageScale", "Map Scale", 0.04, 0.111, 0.001],
+        ["groundNormalStrength", "Normal Strength", 0, 2, 0.01],
+        ["groundSpecStrength", "Spec Strength", 0, 2, 0.01],
+        ["lightingDrama", "Lighting Drama", 0, 1, 0.01],
+        ["postDecay", "Post Decay", 0.5, 0.95, 0.001],
+        ["postDensity", "Post Density", 0, 0.45, 0.001],
+        ["postWeight", "Post Weight", 0, 0.28, 0.001],
+        ["postBase", "Post Base", 0.25, 1.5, 0.01],
+        ["postExposure", "Exposure", 0.35, 2.2, 0.01],
+        ["postJitter", "Jitter", 0, 2.2, 0.01]
+      ];
+
+      const postBudgetMax = {
+        postDensity: 0.45,
+        postWeight: 0.28
+      };
+
+      const rightChecks = [
+        ["animate", "Animate"],
+        ["blockMorphEnabled", "Morph Blocks"],
+        ["easeOut", "Ease Out"],
+        ["randomizePost", "Randomize Post"],
+        ["randomizeGroundTexture", "Randomize Textures"],
+        ["randomizeGroundColors", "Randomize Ground Colors"],
+        ["groundFakeBump", "Ground Bump"],
+        ["groundUseNormalMap", "Ground Normal"],
+        ["groundUseSpecMap", "Ground Specular"]
+      ];
+
+      const leftColors = [
+        ["structure", "Structure"],
+        ["ground", "Ground"],
+        ["groundAccent", "Ground 2"]
+      ];
+
+      const topRightChecks = [...leftChecks, ...rightChecks];
+
+      function rand(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      function randomInitialCameraPitch() {
+        if (!params.randomizeCameraAngles) return 0;
+        return rand(-40, 40) * Math.PI / 180 / 3;
+      }
+
+      function randomInitialCameraYaw() {
+        if (!params.randomizeCameraAngles) return 0;
+        if (Math.random() < 0.30) return 0;
+        return -rand(-180, 180) * Math.PI / 180 / 3;
+      }
+
+      function randomFov() {
+        return Math.round(rand(110, 160));
+      }
+
+      function randomMostlyLow(lowMin, lowMax, midMin, midMax, highMin, highMax) {
+        const roll = Math.random();
+        if (roll < 0.8) return rand(lowMin, lowMax);
+        if (roll < 0.95) return rand(midMin, midMax);
+        return rand(highMin, highMax);
+      }
+
+      function randomMostlyMidHigh(lowMin, lowMax, midMin, midMax, highMin, highMax) {
+        const roll = Math.random();
+        if (roll < 0.15) return rand(lowMin, lowMax);
+        if (roll < 0.65) return rand(midMin, midMax);
+        return rand(highMin, highMax);
+      }
+
+      function clampToSliderRange(key, value) {
+        const definition = [...leftAbstractSliders, ...leftViewSliders, ...leftSliders, ...rightMorphSliders, ...rightSliders].find(([sliderKey]) => sliderKey === key);
+        if (!definition) return value;
+        return Math.min(definition[3], Math.max(definition[2], value));
+      }
+
+      function enforcePostBudget(changedKey = "") {
+        params.postDensity = clampToSliderRange("postDensity", params.postDensity);
+        params.postWeight = clampToSliderRange("postWeight", params.postWeight);
+        const densityShare = params.postDensity / postBudgetMax.postDensity;
+        const weightShare = params.postWeight / postBudgetMax.postWeight;
+        const total = densityShare + weightShare;
+        if (total <= 1) return;
+
+        if (changedKey === "postDensity") {
+          const remaining = Math.max(0, 1 - densityShare);
+          params.postWeight = remaining * postBudgetMax.postWeight;
+          return;
+        }
+        if (changedKey === "postWeight") {
+          const remaining = Math.max(0, 1 - weightShare);
+          params.postDensity = remaining * postBudgetMax.postDensity;
+          return;
+        }
+
+        const scale = 1 / total;
+        params.postDensity *= scale;
+        params.postWeight *= scale;
+      }
+
+      function elementIsEnabled(key) {
+        return elementEnabled[key] !== false;
+      }
+
+      function effectiveParam(elementKey, paramKey) {
+        return elementIsEnabled(elementKey) ? params[paramKey] : 0;
+      }
+
+      function elementIsActive(definition) {
+        return elementIsEnabled(definition.key) && definition.params.some((key) => Math.abs(params[key] || 0) > 0.001);
+      }
+
+      function setAnimatedBase(keys = animatedKeys) {
+        for (const key of keys) {
+          animatedBase[key] = params[key];
+          animatedValues[key] = params[key];
+        }
+      }
+
+      function animatedParam(key) {
+        return animatedValues[key] ?? params[key];
+      }
+
+      function currentQuality() {
+        return qualityPresets[Math.round(params.quality)] || qualityPresets[0];
+      }
+
+      function clamp01(value) {
+        return Math.min(1, Math.max(0, value));
+      }
+
+      function pickPaletteColor(slot) {
+        const palette = palettes[Math.floor(Math.random() * palettes.length)];
+        return palette[slot];
+      }
+
+      function varyColor(rgb, variance = 0.12) {
+        return rgb.map((channel) => Math.max(0, channel * rand(0.86, 1.16) + rand(-variance, variance)));
+      }
+
+      function hsvToRgb(h, s, v) {
+        const k = (n) => (n + h * 6) % 6;
+        const f = (n) => v * (1 - s * Math.max(0, Math.min(k(n), 4 - k(n), 1)));
+        return [f(5), f(3), f(1)];
+      }
+
+      function randomBlockColor() {
+        return hsvToRgb(Math.random(), rand(0.86, 1.0), rand(0.72, 1.35));
+      }
+
+      function randomAccentColor() {
+        return hsvToRgb(Math.random(), rand(0.58, 1.0), rand(0.34, 1.12));
+      }
+
+      function randomRgbColor() {
+        return [Math.random(), Math.random(), Math.random()];
+      }
+
+      function randomMaterialTextureScale() {
+        const roll = Math.random();
+        if (roll < 0.78) return rand(18, 22);
+        if (roll < 0.92) return rand(10, 18);
+        return rand(22, 30);
+      }
+
+      function randomBlockTextureScale() {
+        return rand(0.1, 0.25);
+      }
+
+      function randomTreeTextureScale() {
+        return rand(12, 24);
+      }
+
+      function randomCubeTextureScale() {
+        return rand(0.5, 3.0);
+      }
+
+      function randomizeForestParams() {
+        for (const [key] of worldLayerChoices) params[key] = 0;
+        const choices = worldLayerChoices.filter(([, elementKey]) => elementIsEnabled(elementKey));
+        let enabled = 0;
+        for (const [key, , chance, min, max] of choices) {
+          if (Math.random() < chance) {
+            params[key] = rand(min, max);
+            enabled++;
+          }
+        }
+        if (choices.length === 0) return;
+        if (enabled === 0) {
+          const fallback = elementIsEnabled("trees") && Math.random() < 0.45 ? choices.find(([, elementKey]) => elementKey === "trees") || choices[0] : choices[Math.floor(rand(0, choices.length))];
+          params[fallback[0]] = rand(fallback[3], fallback[4]);
+          enabled = 1;
+        }
+        if (enabled === choices.length && choices.length > 1) {
+          const [key] = choices[Math.floor(Math.random() * choices.length)];
+          params[key] = 0;
+        }
+        params.forestScale = rand(1.08, 2.07);
+        params.forestSeed = rand(0, 1000);
+      }
+
+      function rgbToHex(rgb) {
+        return `#${rgb.map((v) => Math.round(clamp01(v) * 255).toString(16).padStart(2, "0")).join("")}`;
+      }
+
+      function hexToRgb(hex) {
+        const clean = hex.replace("#", "");
+        return [
+          parseInt(clean.slice(0, 2), 16) / 255,
+          parseInt(clean.slice(2, 4), 16) / 255,
+          parseInt(clean.slice(4, 6), 16) / 255
+        ];
+      }
+
+      function createSlider(parent, key, label, min, max, step) {
+        const row = document.createElement("div");
+        row.className = "control";
+        const labelElement = document.createElement("label");
+        labelElement.textContent = label;
+        const output = document.createElement("output");
+        const input = document.createElement("input");
+        input.type = "range";
+        input.min = min;
+        input.max = max;
+        input.step = step;
+        input.value = params[key];
+        input.addEventListener("input", () => {
+          params[key] = Number(input.value);
+          if (key === "postDensity" || key === "postWeight") enforcePostBudget(key);
+          if (animatedKeys.includes(key)) setAnimatedBase([key]);
+          if (key === "quality") resize();
+          syncControlValues();
+        });
+        row.append(labelElement, output, input);
+        parent.appendChild(row);
+        sliders.set(key, { input, output });
+      }
+
+      function createCheckbox(parent, key, label) {
+        const row = document.createElement("label");
+        row.className = "check-control";
+        const span = document.createElement("span");
+        span.textContent = label;
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = Boolean(params[key]);
+        input.addEventListener("input", () => {
+          params[key] = input.checked;
+          if (key === "randomizeCameraAngles") resetCamera();
+          syncControlValues();
+        });
+        row.append(span, input);
+        parent.appendChild(row);
+        checkboxes.set(key, input);
+      }
+
+      function createColorInputs(parent, definitions) {
+        const grid = document.createElement("div");
+        grid.className = "swatch-grid";
+        for (const [key, label] of definitions) {
+          const wrap = document.createElement("label");
+          wrap.className = "swatch";
+          const span = document.createElement("span");
+          span.textContent = label;
+          const input = document.createElement("input");
+          input.type = "color";
+          input.value = rgbToHex(colors[key]);
+          input.addEventListener("input", () => {
+            colors[key] = hexToRgb(input.value);
+          });
+          wrap.append(span, input);
+          grid.appendChild(wrap);
+          colorInputs.set(key, input);
+        }
+        parent.appendChild(grid);
+      }
+
+      function createElementList(parent) {
+        const list = document.createElement("div");
+        list.className = "element-list";
+        for (const definition of elementDefinitions) {
+          const row = document.createElement("label");
+          row.className = "element-row";
+          const input = document.createElement("input");
+          input.type = "checkbox";
+          input.checked = elementIsEnabled(definition.key);
+          input.addEventListener("input", () => {
+            elementEnabled[definition.key] = input.checked;
+            syncControlValues();
+          });
+          const name = document.createElement("strong");
+          name.textContent = definition.label;
+          const source = document.createElement("em");
+          source.textContent = definition.source;
+          row.append(input, name, source);
+          list.appendChild(row);
+          elementRows.set(definition.key, { row, input, source, definition });
+        }
+        parent.appendChild(list);
+      }
+
+      function textureLabel(path) {
+        if (!path) return "loading";
+        const parts = path.split("/");
+        if (parts.length < 2) return path;
+        return `${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
+      }
+
+      function createTextureReadouts(parent) {
+        const section = document.createElement("div");
+        section.className = "texture-readouts";
+        const heading = document.createElement("h3");
+        heading.textContent = "Textures";
+        section.appendChild(heading);
+        const definitions = [
+          ["ground", "Ground"],
+          ["groundNormal", "Ground N"],
+          ["groundSpec", "Ground S"],
+          ["block", "Block"],
+          ["tree", "Tree"],
+          ["debris", "Cube"],
+          ["root", "Root"]
+        ];
+        for (const [key, label] of definitions) {
+          const row = document.createElement("div");
+          row.className = "texture-row";
+          const name = document.createElement("span");
+          name.textContent = label;
+          const value = document.createElement("span");
+          value.textContent = "loading";
+          row.append(name, value);
+          section.appendChild(row);
+          textureReadouts.set(key, value);
+        }
+        parent.appendChild(section);
+        syncTextureReadouts();
+      }
+
+      function buildControls() {
+        controlsLeft.innerHTML = "<h2>View / Tendrils</h2>";
+        createSlider(controlsLeft, ...leftViewSliders[0]);
+        createColorInputs(controlsLeft, leftColors);
+        for (const slider of leftAbstractSliders) createSlider(controlsLeft, ...slider);
+        for (const slider of leftViewSliders.slice(1)) createSlider(controlsLeft, ...slider);
+        for (const slider of leftSliders) createSlider(controlsLeft, ...slider);
+
+        controlsElements.innerHTML = "<h2>Elements / Code</h2>";
+        createElementList(controlsElements);
+        createTextureReadouts(controlsElements);
+
+        controlsRight.innerHTML = "<h2>Structure</h2>";
+        for (const checkbox of topRightChecks) createCheckbox(controlsRight, ...checkbox);
+        for (const slider of rightMorphSliders) createSlider(controlsRight, ...slider);
+        for (const slider of rightSliders) createSlider(controlsRight, ...slider);
+        syncControlValues();
+      }
+
+      function syncTextureReadouts() {
+        const values = {
+          ground: groundTexturePath,
+          groundNormal: groundNormalTexturePath,
+          groundSpec: groundSpecTexturePath,
+          block: blockTexturePath,
+          tree: treeTexturePath,
+          debris: debrisTexturePath,
+          root: rootTexturePath
+        };
+        for (const [key, path] of Object.entries(values)) {
+          const readout = textureReadouts.get(key);
+          if (readout) readout.textContent = textureLabel(path);
+        }
+      }
+
+      function syncControlValues() {
+        for (const [key, control] of sliders) {
+          const value = animatedKeys.includes(key) ? animatedParam(key) : params[key];
+          if (Number(control.input.value) !== value) control.input.value = value;
+          if (key === "quality") {
+            control.output.value = currentQuality().label;
+          } else {
+            control.output.value = value >= 10 ? value.toFixed(1) : value.toFixed(3);
+          }
+        }
+        for (const [key, input] of colorInputs) {
+          const hex = rgbToHex(colors[key]);
+          if (input.value.toLowerCase() !== hex) input.value = hex;
+        }
+        for (const [key, input] of checkboxes) {
+          if (input.checked !== Boolean(params[key])) input.checked = Boolean(params[key]);
+        }
+        for (const { row, input, source, definition } of elementRows.values()) {
+          const enabled = elementIsEnabled(definition.key);
+          const active = elementIsActive(definition);
+          if (input.checked !== enabled) input.checked = enabled;
+          row.classList.toggle("is-disabled", !enabled);
+          row.classList.toggle("is-active", active);
+          source.textContent = active ? "in scene" : definition.source;
+        }
+      }
+
+      function syncAnimatedSliders() {
+        for (const key of animatedKeys) {
+          const control = sliders.get(key);
+          if (!control) continue;
+          const value = animatedParam(key);
+          if (Number(control.input.value) !== value) control.input.value = value;
+          control.output.value = value >= 10 ? value.toFixed(1) : value.toFixed(3);
+        }
+      }
+
+      function randomizeShaderParams() {
+        params.fractalDecay = rand(0.4, 0.8);
+        params.recursiveOpening = Math.random() < 0.4 ? 0 : 6.0 * Math.pow(Math.random(), 0.72);
+        params.tendrilAmount = rand(1.25, 1.6);
+        params.tendrilSolid = rand(0.76, 1.0);
+        params.rootBrightness = rand(0.55, 1.45);
+        params.rootShadeStrength = rand(0.65, 1.55);
+        params.rootWidth = rand(92, 178);
+        params.rootHeight = rand(48, 98);
+        params.rootDepthStart = rand(0, 16);
+        params.rootDepthEnd = rand(115, 220);
+        params.rootScale = rand(1.65, 3.05);
+        params.rootSharpness = rand(58, 132);
+        params.rootFractalStep = rand(1.72, 3.05);
+        params.dendriteAbstractness = rand(2.0, 4.0);
+        params.dendriteCurl = rand(1.0, 2.0);
+        params.dendriteMorphStrength = rand(0.4, 0.6);
+        params.dendriteMorphSpeed = rand(0.4, 0.6);
+        params.rootTrunkStrength = rand(0.65, 1.24);
+        params.rootDrift = rand(8, 24);
+        params.hybridSolidAmount = rand(0.42, 1.0);
+        params.hybridSolidScale = rand(0.18, 0.95);
+        params.hybridSolidSeed = rand(0, 1000);
+        params.blockColorStrength = rand(0.45, 2.2);
+        params.groundStrength = lockedGround.strength;
+        params.groundPattern = Math.floor(rand(0, 4));
+        params.groundScale = lockedGround.scale;
+        params.groundTextureStrength = rand(0.06, 0.45);
+        params.groundWarpStrength = rand(0.2, 0.9);
+        params.groundImageStrength = rand(0, 0.02);
+        params.groundImageScale = rand(0.04, 0.111);
+        params.blockImageStrength = 2.0;
+        params.blockTextureScale = randomBlockTextureScale();
+        params.blockMorphStrength = rand(0.4, 0.6);
+        params.blockMorphSpeed = rand(0.4, 0.6);
+        params.treeImageStrength = 1.0;
+        params.treeTextureScale = randomTreeTextureScale();
+        params.treeMorphStrength = rand(0.4, 0.6);
+        params.treeMorphSpeed = rand(0.4, 0.6);
+        params.treeAbstractness = rand(2.0, 4.0);
+        params.debrisImageStrength = rand(0.86, 1.0);
+        params.debrisTextureScale = randomCubeTextureScale();
+        params.rootImageStrength = rand(0.86, 1.26);
+        params.rootTextureScale = 0.25 + (5.0 - 0.25) * Math.pow(Math.random(), 2.0);
+        params.groundCrackStrength = lockedGround.crackStrength;
+        params.groundCrackScale = 1.0;
+        if (params.randomizePost) {
+          params.postDecay = randomMostlyMidHigh(0.58, 0.68, 0.68, 0.84, 0.84, 0.95);
+          params.postDensity = randomMostlyMidHigh(0.08, 0.18, 0.18, 0.34, 0.34, 0.45);
+          params.postWeight = randomMostlyLow(0, 0.105, 0.105, 0.24, 0.24, 0.28);
+          enforcePostBudget();
+          params.postBase = rand(0.5, 0.75);
+          params.postExposure = rand(0.62, 1.12);
+          params.postJitter = rand(0.2, 0.9);
+        }
+        params.fov = randomFov();
+        if (params.randomizeForest) randomizeForestParams();
+        params.fogStrength = rand(0.95, 2.85);
+        if (params.randomizeGroundTexture) randomizeMaterialTextures();
+
+        colors.structure = varyColor(pickPaletteColor("structure"), 0.10);
+        colors.block = randomBlockColor();
+        colors.blockAccent = randomBlockColor();
+        if (params.randomizeGroundColors) {
+          colors.ground = randomRgbColor();
+          colors.groundAccent = randomRgbColor();
+        }
+        colors.root = varyColor(pickPaletteColor("root"), 0.045);
+        colors.rootAccent = randomAccentColor();
+        colors.canopy = varyColor(pickPaletteColor("canopy"), 0.08);
+
+        setAnimatedBase();
+        syncControlValues();
+      }
+
+      function setUniform1(location, value) {
+        if (location !== null) gl.uniform1f(location, value);
+      }
+
+      function setUniform3(location, value) {
+        if (location !== null) gl.uniform3fv(location, value);
+      }
+
+      function movementKeyDown() {
+        return Boolean(
+          keyboardData[37 * 4] ||
+          keyboardData[38 * 4] ||
+          keyboardData[39 * 4] ||
+          keyboardData[40 * 4] ||
+          keyboardData[65 * 4] ||
+          keyboardData[68 * 4] ||
+          keyboardData[83 * 4] ||
+          keyboardData[87 * 4]
+        );
+      }
+
+      function mouseLookActive() {
+        return mouseDown;
+      }
+
+      function updateTemporalFollow(delta) {
+        if (!params.linkTemporalToWASD) {
+          temporalFollowAmount = 1;
+          currentTemporalSpeed = params.temporalSpeed;
+          temporalPhase += delta * (0.35 + currentTemporalSpeed * 17.0) * currentTemporalSpeed;
+          if (temporalPhase > 100000) temporalPhase -= 100000;
+          return;
+        }
+
+        const target = movementKeyDown() || mouseLookActive() ? 1 : 0;
+        if (!params.easeOut && target === 0) {
+          temporalFollowAmount = 0;
+          currentTemporalSpeed = 0;
+          return;
+        }
+        const rate = target ? 18 : 2.0;
+        temporalFollowAmount += (target - temporalFollowAmount) * Math.min(1, delta * rate);
+        if (temporalFollowAmount < 0.001) temporalFollowAmount = 0;
+        currentTemporalSpeed = params.temporalSpeed * temporalFollowAmount;
+        temporalPhase += delta * (0.35 + currentTemporalSpeed * 17.0) * currentTemporalSpeed;
+        if (temporalPhase > 100000) temporalPhase -= 100000;
+      }
+
+      function updateMorphEnvelope(enabled, amount, phase, speed, delta, active) {
+        if (!params.animate || !enabled) return { amount: 0, phase };
+        if (active) {
+          amount += (1 - amount) * Math.min(1, delta * 10);
+          phase += delta * (0.55 + speed * 5.25);
+          if (phase > 100000) phase -= 100000;
+        }
+        return { amount, phase };
+      }
+
+      function updateAnimatedControls(time, delta) {
+        const active = params.animate && (movementKeyDown() || mouseLookActive());
+        const target = active ? 1 : 0;
+        if (!params.easeOut && target === 0) {
+          animationAmount = 0;
+        } else {
+          animationAmount += (target - animationAmount) * Math.min(1, delta * (target ? 14 : 5));
+        }
+
+        let morph = updateMorphEnvelope(params.blockMorphEnabled, blockMorphAmount, blockMorphPhase, params.blockMorphSpeed, delta, active);
+        blockMorphAmount = morph.amount;
+        blockMorphPhase = morph.phase;
+        morph = updateMorphEnvelope(params.treeMorphEnabled, treeMorphAmount, treeMorphPhase, params.treeMorphSpeed, delta, active);
+        treeMorphAmount = morph.amount;
+        treeMorphPhase = morph.phase;
+        morph = updateMorphEnvelope(params.dendriteMorphEnabled, dendriteMorphAmount, dendriteMorphPhase, params.dendriteMorphSpeed, delta, active);
+        dendriteMorphAmount = morph.amount;
+        dendriteMorphPhase = morph.phase;
+
+        for (let index = 0; index < animatedKeys.length; index++) {
+          const key = animatedKeys[index];
+          const base = animatedBase[key] ?? params[key];
+          const wave = Math.sin(time * (0.55 + index * 0.13) + animationSeed * 0.19 + index * 2.4);
+          const targetValue = clampToSliderRange(key, base + wave * animatedAmplitude[key] * animationAmount);
+          const previousValue = animatedValues[key] ?? base;
+          animatedValues[key] = previousValue + (targetValue - previousValue) * Math.min(1, delta * 3.2);
+        }
+
+        if (animationAmount < 0.001 && !active) {
+          animationAmount = 0;
+          for (const key of animatedKeys) animatedValues[key] = animatedBase[key] ?? params[key];
+        }
+
+        syncAnimatedSliders();
+      }
+
+      function setCommonUniforms(pass, time, delta) {
+        const quality = currentQuality();
+        gl.useProgram(pass.program);
+        gl.uniform3f(pass.uniforms.iResolution, canvas.width, canvas.height, 1);
+        gl.uniform1f(pass.uniforms.iTime, time);
+        gl.uniform1f(pass.uniforms.iTimeDelta, delta);
+        gl.uniform1i(pass.uniforms.iFrame, frame);
+        gl.uniform4f(pass.uniforms.iMouse, mouse.x, mouse.y, mouse.z, mouse.w);
+        setUniform1(pass.uniforms.uCameraReset, cameraResetFrames > 0 ? 1 : 0);
+        setUniform1(pass.uniforms.uInitialCameraYaw, initialCameraYaw);
+        setUniform1(pass.uniforms.uInitialCameraPitch, initialCameraPitch);
+        setUniform1(pass.uniforms.uMoveSpeed, params.wasdSpeed);
+        setUniform1(pass.uniforms.uFractalDecay, params.fractalDecay);
+        setUniform1(pass.uniforms.uSurfaceFeedback, animatedParam("surfaceFeedback"));
+        setUniform1(pass.uniforms.uRecursiveOpening, effectiveParam("recursive", "recursiveOpening"));
+        setUniform1(pass.uniforms.uTendrilAmount, effectiveParam("tendrils", "tendrilAmount"));
+        setUniform1(pass.uniforms.uTendrilSolid, effectiveParam("tendrils", "tendrilSolid"));
+        setUniform1(pass.uniforms.uStructureStrength, effectiveParam("recursive", "structureStrength"));
+        setUniform1(pass.uniforms.uBlockColorStrength, effectiveParam("recursive", "blockColorStrength"));
+        setUniform1(pass.uniforms.uGroundStrength, effectiveParam("ground", "groundStrength"));
+        setUniform1(pass.uniforms.uGroundPattern, animatedParam("groundPattern"));
+        setUniform1(pass.uniforms.uGroundScale, animatedParam("groundScale"));
+        setUniform1(pass.uniforms.uGroundTextureStrength, params.groundTextureStrength);
+        setUniform1(pass.uniforms.uGroundWarpStrength, params.groundWarpStrength);
+        setUniform1(pass.uniforms.uGroundCrackStrength, params.groundCrackStrength);
+        setUniform1(pass.uniforms.uGroundCrackScale, params.groundCrackScale);
+        setUniform1(pass.uniforms.uGroundImageStrength, animatedParam("groundImageStrength"));
+        setUniform1(pass.uniforms.uGroundImageScale, params.groundImageScale);
+        setUniform1(pass.uniforms.uGroundFakeBump, params.groundFakeBump ? 1 : 0);
+        setUniform1(pass.uniforms.uGroundUseNormalMap, params.groundUseNormalMap ? 1 : 0);
+        setUniform1(pass.uniforms.uGroundUseSpecMap, params.groundUseSpecMap ? 1 : 0);
+        setUniform1(pass.uniforms.uGroundNormalStrength, params.groundNormalStrength);
+        setUniform1(pass.uniforms.uGroundSpecStrength, params.groundSpecStrength);
+        setUniform1(pass.uniforms.uLightingDrama, params.lightingDrama);
+        setUniform1(pass.uniforms.uBlockImageStrength, params.blockImageStrength);
+        setUniform1(pass.uniforms.uBlockTextureScale, params.blockTextureScale);
+        const blockMorphActivity = params.animate && params.blockMorphEnabled ? blockMorphAmount : 0;
+        const treeMorphActivity = params.animate && params.treeMorphEnabled ? treeMorphAmount : 0;
+        const dendriteMorphActivity = params.animate && params.dendriteMorphEnabled ? dendriteMorphAmount : 0;
+        setUniform1(pass.uniforms.uBlockMorphEnabled, blockMorphActivity);
+        setUniform1(pass.uniforms.uBlockMorphStrength, params.blockMorphStrength);
+        setUniform1(pass.uniforms.uBlockMorphSpeed, params.blockMorphSpeed);
+        setUniform1(pass.uniforms.uBlockMorphPhase, blockMorphPhase);
+        setUniform1(pass.uniforms.uTreeImageStrength, params.treeImageStrength);
+        setUniform1(pass.uniforms.uTreeTextureScale, params.treeTextureScale);
+        setUniform1(pass.uniforms.uTreeMorphEnabled, treeMorphActivity);
+        setUniform1(pass.uniforms.uTreeMorphStrength, params.treeMorphStrength);
+        setUniform1(pass.uniforms.uTreeMorphSpeed, params.treeMorphSpeed);
+        setUniform1(pass.uniforms.uTreeMorphPhase, treeMorphPhase);
+        setUniform1(pass.uniforms.uTreeAbstractness, params.treeAbstractness);
+        setUniform1(pass.uniforms.uDebrisImageStrength, params.debrisImageStrength);
+        setUniform1(pass.uniforms.uDebrisTextureScale, params.debrisTextureScale);
+        setUniform1(pass.uniforms.uRootImageStrength, params.rootImageStrength);
+        setUniform1(pass.uniforms.uRootTextureScale, params.rootTextureScale);
+        setUniform1(pass.uniforms.uRootBrightness, params.rootBrightness);
+        setUniform1(pass.uniforms.uRootShadeStrength, params.rootShadeStrength);
+        setUniform1(pass.uniforms.uRootWidth, params.rootWidth);
+        setUniform1(pass.uniforms.uRootHeight, params.rootHeight);
+        setUniform1(pass.uniforms.uRootDepthStart, params.rootDepthStart);
+        setUniform1(pass.uniforms.uRootDepthEnd, params.rootDepthEnd);
+        setUniform1(pass.uniforms.uRootScale, params.rootScale);
+        setUniform1(pass.uniforms.uRootSharpness, params.rootSharpness);
+        setUniform1(pass.uniforms.uRootFractalStep, params.rootFractalStep);
+        setUniform1(pass.uniforms.uDendriteMorphEnabled, dendriteMorphActivity);
+        setUniform1(pass.uniforms.uDendriteMorphStrength, params.dendriteMorphStrength);
+        setUniform1(pass.uniforms.uDendriteMorphSpeed, params.dendriteMorphSpeed);
+        setUniform1(pass.uniforms.uDendriteMorphPhase, dendriteMorphPhase);
+        setUniform1(pass.uniforms.uDendriteAbstractness, params.dendriteAbstractness);
+        setUniform1(pass.uniforms.uDendriteCurl, params.dendriteCurl);
+        setUniform1(pass.uniforms.uRootTrunkStrength, params.rootTrunkStrength);
+        setUniform1(pass.uniforms.uRootDrift, params.rootDrift);
+        setUniform1(pass.uniforms.uPostDecay, params.postDecay);
+        setUniform1(pass.uniforms.uPostDensity, params.postDensity);
+        setUniform1(pass.uniforms.uPostWeight, params.postWeight);
+        setUniform1(pass.uniforms.uPostBase, params.postBase);
+        setUniform1(pass.uniforms.uPostExposure, params.postExposure);
+        setUniform1(pass.uniforms.uPostJitter, params.postJitter);
+        setUniform1(pass.uniforms.uFov, params.fov);
+        setUniform1(pass.uniforms.uTemporalChaos, params.temporalChaos);
+        setUniform1(pass.uniforms.uTemporalSpeed, currentTemporalSpeed);
+        setUniform1(pass.uniforms.uTemporalPhase, temporalPhase);
+        setUniform1(pass.uniforms.uForestTrees, effectiveParam("trees", "forestTrees"));
+        setUniform1(pass.uniforms.uForestClouds, elementIsEnabled("clouds") && params.forestClouds > 0 ? 1 : 0);
+        setUniform1(pass.uniforms.uForestStars, effectiveParam("stars", "forestStars"));
+        setUniform1(pass.uniforms.uForestScale, params.forestScale);
+        setUniform1(pass.uniforms.uForestSeed, params.forestSeed);
+        setUniform1(pass.uniforms.uFogStrength, params.fogStrength);
+        setUniform1(pass.uniforms.uHybridSolidAmount, effectiveParam("hybridSolid", "hybridSolidAmount"));
+        setUniform1(pass.uniforms.uHybridSolidScale, params.hybridSolidScale);
+        setUniform1(pass.uniforms.uHybridSolidSeed, params.hybridSolidSeed);
+        setUniform1(pass.uniforms.uRaySteps, quality.raySteps);
+        setUniform1(pass.uniforms.uFractalMin, quality.fractalMin);
+        setUniform1(pass.uniforms.uPostSamples, quality.postSamples);
+        setUniform3(pass.uniforms.uStructureTint, colors.structure);
+        setUniform3(pass.uniforms.uBlockTint, colors.block);
+        setUniform3(pass.uniforms.uBlockAccentTint, colors.blockAccent);
+        setUniform3(pass.uniforms.uGroundTint, colors.ground);
+        setUniform3(pass.uniforms.uGroundAccentTint, colors.groundAccent);
+        setUniform3(pass.uniforms.uRootTint, colors.root);
+        setUniform3(pass.uniforms.uRootAccentTint, colors.rootAccent);
+        setUniform3(pass.uniforms.uCanopyTint, colors.canopy);
+      }
+
+      function bindTexture(unit, texture, location) {
+        if (location === null) return;
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.uniform1i(location, unit);
+      }
+
+      function renderPass(pass, framebuffer, width, height, time, delta, textures) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+        gl.viewport(0, 0, width, height);
+        setCommonUniforms(pass, time, delta);
+        bindTexture(0, textures[0] || blankTexture, pass.uniforms.iChannel0);
+        bindTexture(1, textures[1] || blankTexture, pass.uniforms.iChannel1);
+        bindTexture(2, textures[2] || blankTexture, pass.uniforms.iChannel2);
+        bindTexture(3, textures[3] || blankTexture, pass.uniforms.iChannel3);
+        bindTexture(4, textures[4] || blankTexture, pass.uniforms.uBlockTexture);
+        bindTexture(5, textures[5] || blankTexture, pass.uniforms.uTreeTexture);
+        bindTexture(6, textures[6] || blankTexture, pass.uniforms.uDebrisTexture);
+        bindTexture(7, textures[7] || blankTexture, pass.uniforms.uRootTexture);
+        bindTexture(8, textures[8] || blankTexture, pass.uniforms.uGroundNormalTexture);
+        bindTexture(9, textures[9] || blankTexture, pass.uniforms.uGroundSpecTexture);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2) * currentQuality().scale;
+        const width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+        const height = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+        if (canvas.width === width && canvas.height === height) return;
+
+        canvas.width = width;
+        canvas.height = height;
+        if (bufferB) {
+          bufferB = resizeFloatTarget(bufferB, width, height, gl.NEAREST);
+        }
+      }
+
+      function pointerToShaderMouse(event) {
+        const rect = canvas.getBoundingClientRect();
+        const x = (event.clientX - rect.left) * canvas.width / rect.width;
+        const y = (rect.bottom - event.clientY) * canvas.height / rect.height;
+        if (mouseDown && Math.abs(mouse.x - x) + Math.abs(mouse.y - y) > 0.75) {
+          lastLookInputTime = performance.now();
+        }
+        mouse.x = x;
+        mouse.y = y;
+      }
+
+      function setKey(event, down) {
+        const code = event.keyCode || event.which || 0;
+        if (down && code === 72 && !event.repeat) {
+          controlsLeft.classList.toggle("hidden");
+          controlsElements.classList.toggle("hidden");
+          controlsRight.classList.toggle("hidden");
+          event.preventDefault();
+          return;
+        }
+        if (down && code === 32 && !event.repeat) {
+          animationSeed = Math.random() * 1000;
+          randomizeShaderParams();
+          resetCamera();
+          event.preventDefault();
+          return;
+        }
+        if (code >= 0 && code < 256) {
+          keyboardData[code * 4] = down ? 255 : 0;
+          keyboardDirty = true;
+        }
+        if (
+          code === 32 ||
+          code === 72 ||
+          code === 65 ||
+          code === 68 ||
+          code === 83 ||
+          code === 87 ||
+          code === 37 ||
+          code === 38 ||
+          code === 39 ||
+          code === 40
+        ) {
+          event.preventDefault();
+        }
+      }
+
+      function fail(message) {
+        console.error(message);
+        errorPanel.style.display = "grid";
+        errorPanel.textContent = message;
+      }
+
+      function showTextureWarning(message) {
+        if (!textureWarning) return;
+        textureWarning.textContent = message;
+        textureWarning.style.display = message ? "block" : "none";
+      }
+
+      if (location.protocol === "file:") {
+        showTextureWarning("Texture folder mode needs a local server. Open http://127.0.0.1:5501/index.html instead of file:// so textures/seamless can upload to WebGL.");
+      }
+
+      const keyboardData = new Uint8Array(256 * 4);
+      let keyboardDirty = true;
+      let keyboardTexture;
+      let blankTexture;
+      let groundTexture;
+      let groundNormalTexture;
+      let groundSpecTexture;
+      let blockTexture;
+      let treeTexture;
+      let debrisTexture;
+      let rootTexture;
+      let groundTexturePath = "";
+      let groundNormalTexturePath = "";
+      let groundSpecTexturePath = "";
+      let blockTexturePath = "";
+      let treeTexturePath = "";
+      let debrisTexturePath = "";
+      let rootTexturePath = "";
+      let bufferARead;
+      let bufferAWrite;
+      let bufferB;
+      let frame = 0;
+      let cameraResetFrames = 0;
+      let lastTime = performance.now();
+      let lastRenderTime = 0;
+      let lastLookInputTime = -1000;
+      let temporalFollowAmount = 0;
+      let currentTemporalSpeed = 0;
+      let temporalPhase = 0;
+      let animationAmount = 0;
+      let blockMorphAmount = 0;
+      let blockMorphPhase = 0;
+      let treeMorphAmount = 0;
+      let treeMorphPhase = 0;
+      let dendriteMorphAmount = 0;
+      let dendriteMorphPhase = 0;
+      let animationSeed = Math.random() * 1000;
+      let initialCameraYaw = randomInitialCameraYaw();
+      let initialCameraPitch = randomInitialCameraPitch();
+      let mouseDown = false;
+      const mouse = { x: 0, y: 0, z: 0, w: 0 };
+
+      function resetCamera() {
+        initialCameraYaw = randomInitialCameraYaw();
+        initialCameraPitch = randomInitialCameraPitch();
+        cameraResetFrames = 4;
+        keyboardData.fill(0);
+        keyboardDirty = true;
+        mouseDown = false;
+        mouse.x = 0;
+        mouse.y = 0;
+        mouse.z = 0;
+        mouse.w = 0;
+        lastLookInputTime = -1000;
+        temporalFollowAmount = 0;
+        currentTemporalSpeed = 0;
+        animationAmount = 0;
+        lastTime = performance.now();
+      }
+
+      let bufferAPass;
+      let bufferBPass;
+      let imagePass;
+
+      buildControls();
+      randomizeShaderParams();
+
+      try {
+        bufferAPass = createProgram(bufferASource, "Buffer A");
+        try {
+          if (!new URLSearchParams(window.location.search).has("full")) {
+            throw new Error("Default lite Buffer B.");
+          }
+          bufferBPass = createProgram(bufferBSource, "Buffer B");
+        } catch (error) {
+          if (new URLSearchParams(window.location.search).has("full")) {
+            console.warn("Full Buffer B failed; using lite fallback.", error);
+          }
+          bufferBPass = createProgram(bufferBLiteSource, "Buffer B Lite");
+        }
+        imagePass = createProgram(imageSource, "Image");
+
+        keyboardTexture = createKeyboardTexture();
+        blankTexture = createFloatTarget(1, 1).texture;
+        groundTexture = createImageTexture();
+        groundNormalTexture = createImageTexture(new Uint8Array([
+          128, 128, 255, 255, 128, 128, 255, 255,
+          128, 128, 255, 255, 128, 128, 255, 255
+        ]));
+        groundSpecTexture = createImageTexture(new Uint8Array([
+          0, 0, 0, 255, 0, 0, 0, 255,
+          0, 0, 0, 255, 0, 0, 0, 255
+        ]));
+        blockTexture = createImageTexture();
+        treeTexture = createImageTexture();
+        debrisTexture = createImageTexture();
+        rootTexture = createImageTexture();
+        randomizeMaterialTextures();
+        bufferARead = createFloatTarget(5, 4);
+        bufferAWrite = createFloatTarget(5, 4);
+        resize();
+        bufferB = createFloatTarget(canvas.width, canvas.height, gl.NEAREST);
+      } catch (error) {
+        fail(error.message);
+        return;
+      }
+
+      canvas.addEventListener("pointerdown", (event) => {
+        canvas.focus();
+        pointerToShaderMouse(event);
+        mouseDown = true;
+        mouse.z = mouse.x;
+        mouse.w = mouse.y;
+        canvas.setPointerCapture(event.pointerId);
+      });
+
+      canvas.addEventListener("pointermove", (event) => {
+        pointerToShaderMouse(event);
+      });
+
+      canvas.addEventListener("pointerup", (event) => {
+        pointerToShaderMouse(event);
+        mouseDown = false;
+        mouse.z = 0;
+        mouse.w = 0;
+        if (canvas.hasPointerCapture(event.pointerId)) {
+          canvas.releasePointerCapture(event.pointerId);
+        }
+      });
+
+      canvas.addEventListener("pointercancel", () => {
+        mouseDown = false;
+        mouse.z = 0;
+        mouse.w = 0;
+      });
+
+      window.addEventListener("blur", () => {
+        keyboardData.fill(0);
+        keyboardDirty = true;
+        mouseDown = false;
+        mouse.z = 0;
+        mouse.w = 0;
+      });
+
+      window.addEventListener("keydown", (event) => setKey(event, true), { passive: false });
+      window.addEventListener("keyup", (event) => setKey(event, false), { passive: false });
+      window.addEventListener("resize", resize);
+      canvas.focus();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const quality = currentQuality();
+        if (now - lastRenderTime < 1000 / quality.fps) return;
+        lastRenderTime = now;
+        resize();
+
+        const time = now * 0.001;
+        const delta = Math.min(Math.max((now - lastTime) * 0.001, 0), 0.1);
+        lastTime = now;
+
+        if (!mouseDown) {
+          mouse.z = 0;
+          mouse.w = 0;
+        }
+
+        if (keyboardDirty) {
+          updateKeyboardTexture();
+          keyboardDirty = false;
+        }
+
+        updateTemporalFollow(delta);
+        updateAnimatedControls(time, delta);
+
+        try {
+          renderPass(bufferAPass, bufferAWrite.framebuffer, bufferAWrite.width, bufferAWrite.height, time, delta, [
+            bufferARead.texture,
+            null,
+            null,
+            keyboardTexture
+          ]);
+          const tmp = bufferARead;
+          bufferARead = bufferAWrite;
+          bufferAWrite = tmp;
+
+          renderPass(bufferBPass, bufferB.framebuffer, bufferB.width, bufferB.height, time, delta, [
+            bufferARead.texture,
+            null,
+            groundTexture,
+            null,
+            blockTexture,
+            treeTexture,
+            debrisTexture,
+            rootTexture,
+            groundNormalTexture,
+            groundSpecTexture
+          ]);
+
+          renderPass(imagePass, null, canvas.width, canvas.height, time, delta, [
+            null,
+            bufferB.texture
+          ]);
+        } catch (error) {
+          fail(error.message);
+          return;
+        }
+
+        if (cameraResetFrames > 0) {
+          cameraResetFrames -= 1;
+        }
+        frame += 1;
+      }
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
