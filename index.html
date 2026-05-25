@@ -892,16 +892,7 @@ float hybridTaperedCapsule(vec3 p, vec3 a, vec3 b, float ra, float rb) {
 }
 
 vec3 blockMorphDomain(vec3 q) {
-    float amount = clamp(uBlockMorphStrength, 0., 1.) * clamp(uBlockMorphEnabled, 0., 1.);
-    if(amount <= .001) return q;
-    float t = uBlockMorphPhase;
-    vec3 drift = vec3(
-        sin(q.y * .032 + q.z * .017 + t * 1.31),
-        sin(q.z * .026 + q.x * .021 + t * 1.07 + 2.1),
-        sin(q.x * .029 + q.y * .019 - t * 1.19 + 4.2)
-    );
-    drift += .45 * sin(q.yzx * .052 + vec3(1.7, 3.4, 5.1) + t * vec3(.73, .91, .61));
-    return q + drift * amount * 7.5;
+    return q;
 }
 
 vec4 hybridClusterProfile(vec2 pos, float clusterSize, float seedOffset) {
@@ -1194,7 +1185,7 @@ vec4 traceHybridSurface(vec3 ro, vec3 rd) {
     float materialId = 0.;
     bool hit = false;
     for(int j = 0; j < 88; j++) {
-        if(t > 320.) break;
+        if(float(j) >= uRaySteps || t > 320.) break;
         vec2 scene = hybridScene(ro + rd * t);
         if(scene.x < .035) {
             materialId = scene.y;
@@ -1480,16 +1471,7 @@ vec3 groundLite(vec3 p) {
 }
 
 vec3 blockMorphDomain(vec3 q) {
-    float amount = clamp(uBlockMorphStrength, 0., 1.) * clamp(uBlockMorphEnabled, 0., 1.);
-    if(amount <= .001) return q;
-    float t = uBlockMorphPhase;
-    vec3 drift = vec3(
-        sin(q.y * .032 + q.z * .017 + t * 1.31),
-        sin(q.z * .026 + q.x * .021 + t * 1.07 + 2.1),
-        sin(q.x * .029 + q.y * .019 - t * 1.19 + 4.2)
-    );
-    drift += .45 * sin(q.yzx * .052 + vec3(1.7, 3.4, 5.1) + t * vec3(.73, .91, .61));
-    return q + drift * amount * 7.5;
+    return q;
 }
 
 float recursiveLiteSdf(vec3 q) {
@@ -1867,7 +1849,7 @@ vec4 traceLiteHybridSurface(vec3 ro, vec3 rd) {
     float materialId = 0.;
     bool hit = false;
     for(int j = 0; j < 78; j++) {
-        if(t > 340.) break;
+        if(float(j) >= uRaySteps || t > 340.) break;
         vec2 scene = liteHybridScene(ro + rd * t);
         if(scene.x < .060) {
             materialId = scene.y;
@@ -2288,10 +2270,6 @@ uniform float uGroundSpecStrength;
 uniform float uLightingDrama;
 uniform float uBlockImageStrength;
 uniform float uBlockTextureScale;
-uniform float uBlockMorphEnabled;
-uniform float uBlockMorphStrength;
-uniform float uBlockMorphSpeed;
-uniform float uBlockMorphPhase;
 uniform float uTreeImageStrength;
 uniform float uTreeTextureScale;
 uniform float uTreeMorphEnabled;
@@ -2432,10 +2410,6 @@ void main() {
           uLightingDrama: gl.getUniformLocation(program, "uLightingDrama"),
           uBlockImageStrength: gl.getUniformLocation(program, "uBlockImageStrength"),
           uBlockTextureScale: gl.getUniformLocation(program, "uBlockTextureScale"),
-          uBlockMorphEnabled: gl.getUniformLocation(program, "uBlockMorphEnabled"),
-          uBlockMorphStrength: gl.getUniformLocation(program, "uBlockMorphStrength"),
-          uBlockMorphSpeed: gl.getUniformLocation(program, "uBlockMorphSpeed"),
-          uBlockMorphPhase: gl.getUniformLocation(program, "uBlockMorphPhase"),
           uTreeImageStrength: gl.getUniformLocation(program, "uTreeImageStrength"),
           uTreeTextureScale: gl.getUniformLocation(program, "uTreeTextureScale"),
           uTreeMorphEnabled: gl.getUniformLocation(program, "uTreeMorphEnabled"),
@@ -2886,9 +2860,6 @@ void main() {
         lightingDrama: 0.35,
         blockImageStrength: 2.0,
         blockTextureScale: 0.3,
-        blockMorphEnabled: true,
-        blockMorphStrength: 0.5,
-        blockMorphSpeed: 0.5,
         treeImageStrength: 1.0,
         treeTextureScale: 20.0,
         treeMorphEnabled: true,
@@ -2955,7 +2926,7 @@ void main() {
       };
 
       const elementDefinitions = [
-        { key: "recursive", label: "Recursive Blocks", source: "Original Buffer B", params: ["structureStrength", "blockColorStrength", "recursiveOpening", "blockMorphStrength"] },
+        { key: "recursive", label: "Recursive Blocks", source: "Original Buffer B", params: ["structureStrength", "blockColorStrength", "recursiveOpening"] },
         { key: "ground", label: "Ground / Texture", source: "Procedural floor", params: ["groundStrength"] },
         { key: "tendrils", label: "Vein Tendrils", source: "Reference roots", params: ["tendrilAmount", "dendriteCurl"] },
         { key: "trees", label: "Forest Trees", source: "Haunted forest", params: ["forestTrees"] },
@@ -2973,7 +2944,7 @@ void main() {
       const qualityPresets = [
         { label: "Very Low", scale: 0.34, raySteps: 28, fractalMin: 42, postSamples: 3, fps: 24 },
         { label: "Low", scale: 0.45, raySteps: 38, fractalMin: 24, postSamples: 5, fps: 30 },
-        { label: "Low-Medium", scale: 0.56, raySteps: 50, fractalMin: 15, postSamples: 7, fps: 40 },
+        { label: "Low-Medium", scale: 0.56, maxPixels: 280000, raySteps: 50, fractalMin: 15, postSamples: 7, fps: 40 },
         { label: "Medium", scale: 0.68, raySteps: 62, fractalMin: 8, postSamples: 9, fps: 45 },
         { label: "High", scale: 0.84, raySteps: 82, fractalMin: 3.2, postSamples: 12, fps: 60 },
         { label: "Ultra", scale: 1.0, raySteps: 100, fractalMin: 1.5, postSamples: 16, fps: 60 }
@@ -3040,8 +3011,6 @@ void main() {
       ];
 
       const rightMorphSliders = [
-        ["blockMorphStrength", "Block Morph", 0.4, 0.6, 0.01],
-        ["blockMorphSpeed", "Block Speed", 0.4, 0.6, 0.01],
         ["treeMorphStrength", "Tree Morph", 0, 1, 0.01],
         ["treeMorphSpeed", "Tree Speed", 0, 1, 0.01],
         ["dendriteMorphStrength", "Vein Morph", 0, 1, 0.01],
@@ -3085,7 +3054,6 @@ void main() {
 
       const rightChecks = [
         ["animate", "Animate"],
-        ["blockMorphEnabled", "Morph Blocks"],
         ["easeOut", "Ease Out"],
         ["randomizePost", "Randomize Post"],
         ["randomizeGroundTexture", "Randomize Textures"],
@@ -3509,8 +3477,8 @@ void main() {
         params.groundImageScale = rand(0.04, 0.111);
         params.blockImageStrength = 2.0;
         params.blockTextureScale = randomBlockTextureScale();
-        params.blockMorphStrength = rand(0.4, 0.6);
-        params.blockMorphSpeed = rand(0.4, 0.6);
+        rand(0.4, 0.6);
+        rand(0.4, 0.6);
         params.treeImageStrength = 1.0;
         params.treeTextureScale = randomTreeTextureScale();
         params.treeMorphStrength = rand(0.4, 0.6);
@@ -3618,10 +3586,7 @@ void main() {
           animationAmount += (target - animationAmount) * Math.min(1, delta * (target ? 14 : 5));
         }
 
-        let morph = updateMorphEnvelope(params.blockMorphEnabled, blockMorphAmount, blockMorphPhase, params.blockMorphSpeed, delta, active);
-        blockMorphAmount = morph.amount;
-        blockMorphPhase = morph.phase;
-        morph = updateMorphEnvelope(params.treeMorphEnabled, treeMorphAmount, treeMorphPhase, params.treeMorphSpeed, delta, active);
+        let morph = updateMorphEnvelope(params.treeMorphEnabled, treeMorphAmount, treeMorphPhase, params.treeMorphSpeed, delta, active);
         treeMorphAmount = morph.amount;
         treeMorphPhase = morph.phase;
         morph = updateMorphEnvelope(params.dendriteMorphEnabled, dendriteMorphAmount, dendriteMorphPhase, params.dendriteMorphSpeed, delta, active);
@@ -3681,13 +3646,8 @@ void main() {
         setUniform1(pass.uniforms.uLightingDrama, params.lightingDrama);
         setUniform1(pass.uniforms.uBlockImageStrength, params.blockImageStrength);
         setUniform1(pass.uniforms.uBlockTextureScale, params.blockTextureScale);
-        const blockMorphActivity = params.animate && params.blockMorphEnabled ? blockMorphAmount : 0;
         const treeMorphActivity = params.animate && params.treeMorphEnabled ? treeMorphAmount : 0;
         const dendriteMorphActivity = params.animate && params.dendriteMorphEnabled ? dendriteMorphAmount : 0;
-        setUniform1(pass.uniforms.uBlockMorphEnabled, blockMorphActivity);
-        setUniform1(pass.uniforms.uBlockMorphStrength, params.blockMorphStrength);
-        setUniform1(pass.uniforms.uBlockMorphSpeed, params.blockMorphSpeed);
-        setUniform1(pass.uniforms.uBlockMorphPhase, blockMorphPhase);
         setUniform1(pass.uniforms.uTreeImageStrength, params.treeImageStrength);
         setUniform1(pass.uniforms.uTreeTextureScale, params.treeTextureScale);
         setUniform1(pass.uniforms.uTreeMorphEnabled, treeMorphActivity);
@@ -3773,7 +3733,12 @@ void main() {
       }
 
       function resize() {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2) * currentQuality().scale;
+        const quality = currentQuality();
+        let dpr = Math.min(window.devicePixelRatio || 1, 2) * quality.scale;
+        if (quality.maxPixels) {
+          const clientPixels = Math.max(1, canvas.clientWidth * canvas.clientHeight);
+          dpr = Math.min(dpr, Math.sqrt(quality.maxPixels / clientPixels));
+        }
         const width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
         const height = Math.max(1, Math.floor(canvas.clientHeight * dpr));
         if (canvas.width === width && canvas.height === height) return;
@@ -3878,8 +3843,6 @@ void main() {
       let currentTemporalSpeed = 0;
       let temporalPhase = 0;
       let animationAmount = 0;
-      let blockMorphAmount = 0;
-      let blockMorphPhase = 0;
       let treeMorphAmount = 0;
       let treeMorphPhase = 0;
       let dendriteMorphAmount = 0;
