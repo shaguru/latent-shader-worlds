@@ -94,6 +94,17 @@
       min-width: 150px;
     }
 
+    #controlsQuality {
+      left: calc(24px + min(220px, calc(50vw - 24px)));
+      right: auto;
+      top: auto;
+      bottom: 14px;
+      transform: none;
+      width: min(187px, calc(50vw - 56px));
+      max-height: calc(100vh - 28px);
+      min-width: 150px;
+    }
+
     .control-panel h2 {
       margin: 0 0 12px;
       font-size: 12px;
@@ -254,6 +265,53 @@
       white-space: nowrap;
     }
 
+    .preset-controls {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(190, 210, 220, 0.16);
+    }
+
+    .preset-controls h3 {
+      margin: 0 0 8px;
+      color: #f4f8fb;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .preset-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .preset-button {
+      min-height: 25px;
+      color: #dfe7ee;
+      background: rgba(130, 230, 190, 0.13);
+      border: 1px solid rgba(178, 245, 216, 0.30);
+      border-radius: 0;
+      font: 10px/1.1 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      cursor: pointer;
+    }
+
+    .preset-button:hover {
+      background: rgba(130, 230, 190, 0.22);
+    }
+
+    .preset-button.is-wide {
+      width: 100%;
+      margin-top: 4px;
+    }
+
+    .preset-status {
+      min-height: 14px;
+      margin-top: 7px;
+      color: rgba(210, 230, 222, 0.62);
+      font-size: 10px;
+    }
+
     .swatch-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -316,6 +374,7 @@
   <div id="helpText">Spacebar to randomize. H to toggle panels. WASD to navigate. Mouse to look.</div>
   <div id="textureWarning"></div>
   <section id="controlsLeft" class="control-panel"></section>
+  <section id="controlsQuality" class="control-panel"></section>
   <section id="controlsElements" class="control-panel"></section>
   <section id="controlsRight" class="control-panel"></section>
   <pre id="error"></pre>
@@ -326,6 +385,7 @@
       const errorPanel = document.getElementById("error");
       const textureWarning = document.getElementById("textureWarning");
       const controlsLeft = document.getElementById("controlsLeft");
+      const controlsQuality = document.getElementById("controlsQuality");
       const controlsElements = document.getElementById("controlsElements");
       const controlsRight = document.getElementById("controlsRight");
       const query = new URLSearchParams(window.location.search);
@@ -629,6 +689,10 @@ vec3 boxDebrisTexture(vec3 p, float tileSize);
 vec3 boxRootTexture(vec3 p, float tileSize);
 vec3 tintTexture(vec3 pigment, vec3 tex, float amount);
 
+float textureLodBias() {
+    return (1. - clamp(uTextureDetail, 0., 1.)) * 4.;
+}
+
 float forestCloudField(vec3 p) {
     if(uForestClouds <= .001) return 0.;
     float band = smoothstep(14., 42., p.y) * (1. - smoothstep(116., 178., p.y));
@@ -723,24 +787,24 @@ float voronoiEdge(vec2 p) {
 
 vec3 boxBlockTexture(vec3 p, float tileSize) {
     vec2 uv = vec2(p.x + p.z * .37, p.y + p.z * .16) * max(tileSize, .001) * .035;
-    return texture(uBlockTexture, uv).rgb;
+    return textureLod(uBlockTexture, uv, textureLodBias()).rgb;
 }
 
 vec3 boxTreeTexture(vec3 p, float tileSize) {
     vec2 uv = vec2(p.x + p.z * .31, (p.y + p.z * .09) * .08) * max(tileSize, .001) * .035;
-    return texture(uTreeTexture, uv).rgb;
+    return textureLod(uTreeTexture, uv, textureLodBias()).rgb;
 }
 
 vec3 boxDebrisTexture(vec3 p, float tileSize) {
     vec2 uv = vec2(p.x + p.z * .43, p.y + p.z * .22) * max(tileSize, .001) * .035;
-    return texture(uDebrisTexture, uv).rgb;
+    return textureLod(uDebrisTexture, uv, textureLodBias()).rgb;
 }
 
 vec3 boxRootTexture(vec3 p, float tileSize) {
     vec3 q = p * max(tileSize, .001) * .035;
-    vec3 tx = texture(uRootTexture, q.yz).rgb;
-    vec3 ty = texture(uRootTexture, q.xz).rgb;
-    vec3 tz = texture(uRootTexture, q.xy).rgb;
+    vec3 tx = textureLod(uRootTexture, q.yz, textureLodBias()).rgb;
+    vec3 ty = textureLod(uRootTexture, q.xz, textureLodBias()).rgb;
+    vec3 tz = textureLod(uRootTexture, q.xy, textureLodBias()).rgb;
     return (tx + ty + tz) / 3.;
 }
 
@@ -760,14 +824,14 @@ vec2 groundMapUv(vec3 p) {
 }
 
 vec3 groundNormalFromMap(vec2 texUv, float strength) {
-    vec3 nm = texture(uGroundNormalTexture, texUv).rgb * 2. - 1.;
+    vec3 nm = textureLod(uGroundNormalTexture, texUv, textureLodBias()).rgb * 2. - 1.;
     nm.xy *= mix(.35, 1.9, clamp(strength, 0., 2.) * .5);
     nm.z = max(abs(nm.z), .18);
     return normalize(vec3(nm.x, nm.z, -nm.y));
 }
 
 float groundSpecFromMap(vec2 texUv) {
-    vec3 spec = texture(uGroundSpecTexture, texUv).rgb;
+    vec3 spec = textureLod(uGroundSpecTexture, texUv, textureLodBias()).rgb;
     return max(max(spec.r, spec.g), spec.b);
 }
 
@@ -784,7 +848,7 @@ vec3 groundMaterial(vec3 p) {
     float dust = fbm2(uv * 7.5 + vec2(broad, mid) * 3.1);
     float mapStrength = clamp(uGroundImageStrength, 0., 1.);
     vec2 texUv = groundMapUv(p);
-    vec3 texColor = texture(iChannel2, texUv).rgb;
+    vec3 texColor = textureLod(iChannel2, texUv, textureLodBias()).rgb;
     float texLum = dot(texColor, vec3(.299, .587, .114));
     float pebble = smoothstep(.52, .90, fbm2(uv * 11. + warp * 4.)) * smoothstep(.30, .82, fine) * groundProc01;
     float crack = 0.;
@@ -1379,14 +1443,18 @@ float fbm3(vec3 p) {
     return v;
 }
 
+float textureLodBias() {
+    return (1. - clamp(uTextureDetail, 0., 1.)) * 4.;
+}
+
 vec3 texTri(sampler2D tex, vec3 p, float tileSize) {
     vec2 uv = vec2(p.x + p.z * .37, p.y + p.z * .16) * max(tileSize, .001) * .035;
-    return texture(tex, uv).rgb;
+    return textureLod(tex, uv, textureLodBias()).rgb;
 }
 
 vec3 texTree(sampler2D tex, vec3 p, float tileSize) {
     vec2 uv = vec2(p.x + p.z * .31, (p.y + p.z * .09) * .08) * max(tileSize, .001) * .035;
-    return texture(tex, uv).rgb;
+    return textureLod(tex, uv, textureLodBias()).rgb;
 }
 
 vec3 tintTexture(vec3 pigment, vec3 tex, float amount) {
@@ -1426,14 +1494,14 @@ vec2 groundMapUv(vec3 p) {
 }
 
 vec3 groundNormalFromMap(vec2 texUv, float strength) {
-    vec3 nm = texture(uGroundNormalTexture, texUv).rgb * 2. - 1.;
+    vec3 nm = textureLod(uGroundNormalTexture, texUv, textureLodBias()).rgb * 2. - 1.;
     nm.xy *= mix(.35, 1.9, clamp(strength, 0., 2.) * .5);
     nm.z = max(abs(nm.z), .18);
     return normalize(vec3(nm.x, nm.z, -nm.y));
 }
 
 float groundSpecFromMap(vec2 texUv) {
-    vec3 spec = texture(uGroundSpecTexture, texUv).rgb;
+    vec3 spec = textureLod(uGroundSpecTexture, texUv, textureLodBias()).rgb;
     return max(max(spec.r, spec.g), spec.b);
 }
 
@@ -1452,7 +1520,7 @@ vec3 groundLite(vec3 p) {
 
     float mapStrength = clamp(uGroundImageStrength, 0., 1.);
     vec2 texUv = groundMapUv(p);
-    vec3 texColor = texture(iChannel2, texUv).rgb;
+    vec3 texColor = textureLod(iChannel2, texUv, textureLodBias()).rgb;
     float texLum = dot(texColor, vec3(.299, .587, .114));
 
     vec3 material = mix(uGroundTint * (.50 + .28 * broad), uGroundAccentTint * (.28 + .44 * mid), .22 + .16 * dust);
@@ -2217,6 +2285,16 @@ void mainImage( out vec4 o, vec2 u ){
     c.rgb *= 1. - blackCut * segmentMask * damageMix * (.22 + .58 * bandHash);
     c.rgb *= mix(1., .68 + .55 * hash(vec2(band, beat * 19.9)), damageMix * (.14 + .36 * segmentMask));
 
+    float postAA = clamp(uPostAA, 0., 1.);
+    vec2 aaPx = 1. / iResolution.xy;
+    vec3 aa = (
+        texture(iChannel1, u + vec2( aaPx.x, 0.)).rgb +
+        texture(iChannel1, u + vec2(-aaPx.x, 0.)).rgb +
+        texture(iChannel1, u + vec2(0.,  aaPx.y)).rgb +
+        texture(iChannel1, u + vec2(0., -aaPx.y)).rgb
+    ) * .25;
+    c.rgb = mix(c.rgb, aa, postAA * .36);
+
     o = sqrt(smoothstep(0., 1., c*uPostExposure));
 }
 `;
@@ -2268,6 +2346,7 @@ uniform float uGroundUseSpecMap;
 uniform float uGroundNormalStrength;
 uniform float uGroundSpecStrength;
 uniform float uLightingDrama;
+uniform float uTextureDetail;
 uniform float uBlockImageStrength;
 uniform float uBlockTextureScale;
 uniform float uTreeImageStrength;
@@ -2304,6 +2383,7 @@ uniform float uPostWeight;
 uniform float uPostBase;
 uniform float uPostExposure;
 uniform float uPostJitter;
+uniform float uPostAA;
 uniform float uFov;
 uniform float uTemporalChaos;
 uniform float uTemporalSpeed;
@@ -2408,6 +2488,7 @@ void main() {
           uGroundNormalStrength: gl.getUniformLocation(program, "uGroundNormalStrength"),
           uGroundSpecStrength: gl.getUniformLocation(program, "uGroundSpecStrength"),
           uLightingDrama: gl.getUniformLocation(program, "uLightingDrama"),
+          uTextureDetail: gl.getUniformLocation(program, "uTextureDetail"),
           uBlockImageStrength: gl.getUniformLocation(program, "uBlockImageStrength"),
           uBlockTextureScale: gl.getUniformLocation(program, "uBlockTextureScale"),
           uTreeImageStrength: gl.getUniformLocation(program, "uTreeImageStrength"),
@@ -2444,6 +2525,7 @@ void main() {
           uPostBase: gl.getUniformLocation(program, "uPostBase"),
           uPostExposure: gl.getUniformLocation(program, "uPostExposure"),
           uPostJitter: gl.getUniformLocation(program, "uPostJitter"),
+          uPostAA: gl.getUniformLocation(program, "uPostAA"),
           uFov: gl.getUniformLocation(program, "uFov"),
           uTemporalChaos: gl.getUniformLocation(program, "uTemporalChaos"),
           uTemporalSpeed: gl.getUniformLocation(program, "uTemporalSpeed"),
@@ -2819,6 +2901,15 @@ void main() {
 
       const params = {
         quality: 2,
+        qualityScale: 0.56,
+        qualityMaxPixels: 280000,
+        qualityRaySteps: 50,
+        qualityFractalMin: 15,
+        qualityPostSamples: 7,
+        qualityFps: 40,
+        postAA: 0.0,
+        textureDetail: 1.0,
+        sceneDensity: 1.0,
         wasdSpeed: 0.5,
         fractalDecay: 0.7,
         surfaceFeedback: 0.5,
@@ -2853,8 +2944,8 @@ void main() {
         groundImageStrength: 0.01,
         groundImageScale: 0.095,
         groundFakeBump: true,
-        groundUseNormalMap: true,
-        groundUseSpecMap: true,
+        groundUseNormalMap: 1,
+        groundUseSpecMap: 1,
         groundNormalStrength: 1.35,
         groundSpecStrength: 1.7,
         lightingDrama: 0.35,
@@ -2876,7 +2967,7 @@ void main() {
         postBase: 0.65,
         postExposure: 0.82,
         postJitter: 0.65,
-        temporalChaos: 0.3,
+        temporalChaos: 0.035,
         temporalSpeed: 0.9,
         forestTrees: 0.0,
         forestClouds: 0.0,
@@ -2984,6 +3075,35 @@ void main() {
         ["treeTextureScale", "Tree Tex Scale", 0.5, 30, 0.01]
       ];
 
+      const qualitySliders = [
+        ["qualityScale", "Render Scale", 0.25, 1.0, 0.01],
+        ["qualityMaxPixels", "Max Pixels", 0, 2000000, 10000],
+        ["qualityRaySteps", "Ray Steps", 16, 120, 1],
+        ["qualityFractalMin", "Fractal Min", 1, 50, 0.1],
+        ["qualityPostSamples", "Post Samples", 1, 16, 1],
+        ["qualityFps", "FPS Cap", 15, 60, 1],
+        ["postAA", "Post AA", 0, 1, 0.01],
+        ["textureDetail", "Texture Detail", 0, 1, 0.01],
+        ["sceneDensity", "Scene Density", 0, 1.5, 0.01],
+        ["groundUseNormalMap", "Normal Maps", 0, 1, 1],
+        ["groundNormalStrength", "Normal Strength", 0, 2, 0.01],
+        ["groundUseSpecMap", "Specular Maps", 0, 1, 1],
+        ["groundSpecStrength", "Spec Strength", 0, 2, 0.01]
+      ];
+
+      const qualityKeys = new Set([
+        "qualityScale",
+        "qualityMaxPixels",
+        "qualityRaySteps",
+        "qualityFractalMin",
+        "qualityPostSamples",
+        "qualityFps"
+      ]);
+
+      const qualityPresetKeys = qualitySliders.map(([key]) => key);
+      const defaultQualityParams = Object.fromEntries(qualityPresetKeys.map((key) => [key, params[key]]));
+      const qualityPresetStoragePrefix = "latentShaderQualityPreset:";
+
       const leftChecks = [
         ["linkTemporalToWASD", "Temporal follows WASD / Mouse"],
         ["randomizeForest", "Randomize World Layers"],
@@ -3036,8 +3156,6 @@ void main() {
         ["groundWarpStrength", "Ground Warp", 0, 2, 0.01],
         ["groundImageStrength", "Texture Map", 0, 0.02, 0.001],
         ["groundImageScale", "Map Scale", 0.04, 0.111, 0.001],
-        ["groundNormalStrength", "Normal Strength", 0, 2, 0.01],
-        ["groundSpecStrength", "Spec Strength", 0, 2, 0.01],
         ["lightingDrama", "Lighting Drama", 0, 1, 0.01],
         ["postDecay", "Post Decay", 0.5, 0.95, 0.001],
         ["postDensity", "Post Density", 0, 0.45, 0.001],
@@ -3058,9 +3176,7 @@ void main() {
         ["randomizePost", "Randomize Post"],
         ["randomizeGroundTexture", "Randomize Textures"],
         ["randomizeGroundColors", "Randomize Ground Colors"],
-        ["groundFakeBump", "Ground Bump"],
-        ["groundUseNormalMap", "Ground Normal"],
-        ["groundUseSpecMap", "Ground Specular"]
+        ["groundFakeBump", "Ground Bump"]
       ];
 
       const leftColors = [
@@ -3105,7 +3221,7 @@ void main() {
       }
 
       function clampToSliderRange(key, value) {
-        const definition = [...leftAbstractSliders, ...leftViewSliders, ...leftSliders, ...rightMorphSliders, ...rightSliders].find(([sliderKey]) => sliderKey === key);
+        const definition = [...leftAbstractSliders, ...leftViewSliders, ...leftSliders, ...qualitySliders, ...rightMorphSliders, ...rightSliders].find(([sliderKey]) => sliderKey === key);
         if (!definition) return value;
         return Math.min(definition[3], Math.max(definition[2], value));
       }
@@ -3157,8 +3273,37 @@ void main() {
         return animatedValues[key] ?? params[key];
       }
 
+      function qualityPresetMatches(preset) {
+        const maxPixels = preset.maxPixels || 0;
+        return Math.abs(params.qualityScale - preset.scale) < 0.001 &&
+          Math.abs(params.qualityMaxPixels - maxPixels) < 1 &&
+          Math.abs(params.qualityRaySteps - preset.raySteps) < 0.001 &&
+          Math.abs(params.qualityFractalMin - preset.fractalMin) < 0.001 &&
+          Math.abs(params.qualityPostSamples - preset.postSamples) < 0.001 &&
+          Math.abs(params.qualityFps - preset.fps) < 0.001;
+      }
+
+      function applyQualityPreset(index) {
+        const preset = qualityPresets[Math.round(index)] || qualityPresets[0];
+        params.qualityScale = preset.scale;
+        params.qualityMaxPixels = preset.maxPixels || 0;
+        params.qualityRaySteps = preset.raySteps;
+        params.qualityFractalMin = preset.fractalMin;
+        params.qualityPostSamples = preset.postSamples;
+        params.qualityFps = preset.fps;
+      }
+
       function currentQuality() {
-        return qualityPresets[Math.round(params.quality)] || qualityPresets[0];
+        const preset = qualityPresets[Math.round(params.quality)] || qualityPresets[0];
+        return {
+          label: qualityPresetMatches(preset) ? preset.label : "Custom",
+          scale: params.qualityScale,
+          maxPixels: params.qualityMaxPixels,
+          raySteps: params.qualityRaySteps,
+          fractalMin: params.qualityFractalMin,
+          postSamples: params.qualityPostSamples,
+          fps: params.qualityFps
+        };
       }
 
       function clamp01(value) {
@@ -3262,14 +3407,15 @@ void main() {
         input.value = params[key];
         input.addEventListener("input", () => {
           params[key] = Number(input.value);
+          if (key === "quality") applyQualityPreset(params.quality);
           if (key === "postDensity" || key === "postWeight") enforcePostBudget(key);
           if (animatedKeys.includes(key)) setAnimatedBase([key]);
-          if (key === "quality") resize();
+          if (key === "quality" || qualityKeys.has(key)) resize();
           syncControlValues();
         });
         row.append(labelElement, output, input);
         parent.appendChild(row);
-        sliders.set(key, { input, output });
+        sliders.set(key, { input, output, step: Number(step) });
       }
 
       function createCheckbox(parent, key, label) {
@@ -3288,6 +3434,84 @@ void main() {
         row.append(span, input);
         parent.appendChild(row);
         checkboxes.set(key, input);
+      }
+
+      function currentQualityPresetPayload() {
+        return Object.fromEntries(qualityPresetKeys.map((key) => [key, params[key]]));
+      }
+
+      function applyQualityPresetPayload(payload) {
+        for (const key of qualityPresetKeys) {
+          if (typeof payload[key] !== "number" || Number.isNaN(payload[key])) continue;
+          params[key] = clampToSliderRange(key, payload[key]);
+        }
+        resize();
+        syncControlValues();
+      }
+
+      function createQualityPresetControls(parent) {
+        const section = document.createElement("div");
+        section.className = "preset-controls";
+        const heading = document.createElement("h3");
+        heading.textContent = "Local Presets";
+        section.appendChild(heading);
+        const status = document.createElement("div");
+        status.className = "preset-status";
+
+        function setStatus(message) {
+          status.textContent = message;
+        }
+
+        for (let slot = 1; slot <= 3; slot++) {
+          const row = document.createElement("div");
+          row.className = "preset-row";
+          const save = document.createElement("button");
+          save.type = "button";
+          save.className = "preset-button";
+          save.textContent = `Save ${slot}`;
+          save.addEventListener("click", () => {
+            try {
+              localStorage.setItem(`${qualityPresetStoragePrefix}${slot}`, JSON.stringify(currentQualityPresetPayload()));
+              setStatus(`Saved preset ${slot}`);
+            } catch (error) {
+              setStatus("Could not save");
+            }
+          });
+
+          const load = document.createElement("button");
+          load.type = "button";
+          load.className = "preset-button";
+          load.textContent = `Load ${slot}`;
+          load.addEventListener("click", () => {
+            try {
+              const raw = localStorage.getItem(`${qualityPresetStoragePrefix}${slot}`);
+              if (!raw) {
+                setStatus(`Preset ${slot} empty`);
+                return;
+              }
+              applyQualityPresetPayload(JSON.parse(raw));
+              setStatus(`Loaded preset ${slot}`);
+            } catch (error) {
+              setStatus("Could not load");
+            }
+          });
+
+          row.append(save, load);
+          section.appendChild(row);
+        }
+
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "preset-button is-wide";
+        reset.textContent = "Reset Default";
+        reset.addEventListener("click", () => {
+          applyQualityPresetPayload(defaultQualityParams);
+          params.quality = 2;
+          syncControlValues();
+          setStatus("Default restored");
+        });
+        section.append(reset, status);
+        parent.appendChild(section);
       }
 
       function createColorInputs(parent, definitions) {
@@ -3384,6 +3608,10 @@ void main() {
         createElementList(controlsElements);
         createTextureReadouts(controlsElements);
 
+        controlsQuality.innerHTML = "<h2>Quality Split</h2>";
+        for (const slider of qualitySliders) createSlider(controlsQuality, ...slider);
+        createQualityPresetControls(controlsQuality);
+
         controlsRight.innerHTML = "<h2>Structure</h2>";
         for (const checkbox of topRightChecks) createCheckbox(controlsRight, ...checkbox);
         for (const slider of rightMorphSliders) createSlider(controlsRight, ...slider);
@@ -3413,6 +3641,8 @@ void main() {
           if (Number(control.input.value) !== value) control.input.value = value;
           if (key === "quality") {
             control.output.value = currentQuality().label;
+          } else if (control.step >= 1) {
+            control.output.value = Math.round(value).toLocaleString();
           } else {
             control.output.value = value >= 10 ? value.toFixed(1) : value.toFixed(3);
           }
@@ -3492,7 +3722,7 @@ void main() {
         params.groundCrackScale = 1.0;
         if (params.randomizePost) {
           params.postDecay = randomMostlyMidHigh(0.58, 0.68, 0.68, 0.84, 0.84, 0.95);
-          params.postDensity = randomMostlyMidHigh(0.08, 0.18, 0.18, 0.34, 0.34, 0.45);
+          params.postDensity = randomMostlyMidHigh(0.08, 0.18, 0.18, 0.34, 0.34, 0.45) * 0.70;
           params.postWeight = randomMostlyLow(0, 0.105, 0.105, 0.24, 0.24, 0.28);
           enforcePostBudget();
           params.postBase = rand(0.5, 0.75);
@@ -3612,6 +3842,7 @@ void main() {
 
       function setCommonUniforms(pass, time, delta) {
         const quality = currentQuality();
+        const sceneDensity = params.sceneDensity;
         gl.useProgram(pass.program);
         gl.uniform3f(pass.uniforms.iResolution, canvas.width, canvas.height, 1);
         gl.uniform1f(pass.uniforms.iTime, time);
@@ -3625,7 +3856,7 @@ void main() {
         setUniform1(pass.uniforms.uFractalDecay, params.fractalDecay);
         setUniform1(pass.uniforms.uSurfaceFeedback, animatedParam("surfaceFeedback"));
         setUniform1(pass.uniforms.uRecursiveOpening, effectiveParam("recursive", "recursiveOpening"));
-        setUniform1(pass.uniforms.uTendrilAmount, effectiveParam("tendrils", "tendrilAmount"));
+        setUniform1(pass.uniforms.uTendrilAmount, effectiveParam("tendrils", "tendrilAmount") * sceneDensity);
         setUniform1(pass.uniforms.uTendrilSolid, effectiveParam("tendrils", "tendrilSolid"));
         setUniform1(pass.uniforms.uStructureStrength, effectiveParam("recursive", "structureStrength"));
         setUniform1(pass.uniforms.uBlockColorStrength, effectiveParam("recursive", "blockColorStrength"));
@@ -3639,11 +3870,12 @@ void main() {
         setUniform1(pass.uniforms.uGroundImageStrength, animatedParam("groundImageStrength"));
         setUniform1(pass.uniforms.uGroundImageScale, params.groundImageScale);
         setUniform1(pass.uniforms.uGroundFakeBump, params.groundFakeBump ? 1 : 0);
-        setUniform1(pass.uniforms.uGroundUseNormalMap, params.groundUseNormalMap ? 1 : 0);
-        setUniform1(pass.uniforms.uGroundUseSpecMap, params.groundUseSpecMap ? 1 : 0);
+        setUniform1(pass.uniforms.uGroundUseNormalMap, params.groundUseNormalMap);
+        setUniform1(pass.uniforms.uGroundUseSpecMap, params.groundUseSpecMap);
         setUniform1(pass.uniforms.uGroundNormalStrength, params.groundNormalStrength);
         setUniform1(pass.uniforms.uGroundSpecStrength, params.groundSpecStrength);
         setUniform1(pass.uniforms.uLightingDrama, params.lightingDrama);
+        setUniform1(pass.uniforms.uTextureDetail, params.textureDetail);
         setUniform1(pass.uniforms.uBlockImageStrength, params.blockImageStrength);
         setUniform1(pass.uniforms.uBlockTextureScale, params.blockTextureScale);
         const treeMorphActivity = params.animate && params.treeMorphEnabled ? treeMorphAmount : 0;
@@ -3682,17 +3914,18 @@ void main() {
         setUniform1(pass.uniforms.uPostBase, params.postBase);
         setUniform1(pass.uniforms.uPostExposure, params.postExposure);
         setUniform1(pass.uniforms.uPostJitter, params.postJitter);
+        setUniform1(pass.uniforms.uPostAA, params.postAA);
         setUniform1(pass.uniforms.uFov, params.fov);
         setUniform1(pass.uniforms.uTemporalChaos, params.temporalChaos);
         setUniform1(pass.uniforms.uTemporalSpeed, currentTemporalSpeed);
         setUniform1(pass.uniforms.uTemporalPhase, temporalPhase);
-        setUniform1(pass.uniforms.uForestTrees, effectiveParam("trees", "forestTrees"));
-        setUniform1(pass.uniforms.uForestClouds, elementIsEnabled("clouds") && params.forestClouds > 0 ? 1 : 0);
-        setUniform1(pass.uniforms.uForestStars, effectiveParam("stars", "forestStars"));
+        setUniform1(pass.uniforms.uForestTrees, Math.min(1.5, effectiveParam("trees", "forestTrees") * sceneDensity));
+        setUniform1(pass.uniforms.uForestClouds, Math.min(1.5, effectiveParam("clouds", "forestClouds") * sceneDensity));
+        setUniform1(pass.uniforms.uForestStars, Math.min(1.5, effectiveParam("stars", "forestStars") * sceneDensity));
         setUniform1(pass.uniforms.uForestScale, params.forestScale);
         setUniform1(pass.uniforms.uForestSeed, params.forestSeed);
         setUniform1(pass.uniforms.uFogStrength, params.fogStrength);
-        setUniform1(pass.uniforms.uHybridSolidAmount, effectiveParam("hybridSolid", "hybridSolidAmount"));
+        setUniform1(pass.uniforms.uHybridSolidAmount, effectiveParam("hybridSolid", "hybridSolidAmount") * sceneDensity);
         setUniform1(pass.uniforms.uHybridSolidScale, params.hybridSolidScale);
         setUniform1(pass.uniforms.uHybridSolidSeed, params.hybridSolidSeed);
         setUniform1(pass.uniforms.uRaySteps, quality.raySteps);
@@ -3765,6 +3998,7 @@ void main() {
         const code = event.keyCode || event.which || 0;
         if (down && code === 72 && !event.repeat) {
           controlsLeft.classList.toggle("hidden");
+          controlsQuality.classList.toggle("hidden");
           controlsElements.classList.toggle("hidden");
           controlsRight.classList.toggle("hidden");
           event.preventDefault();
